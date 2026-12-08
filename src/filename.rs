@@ -7,9 +7,9 @@ use std::path::Path;
 pub fn parse_timestamp_from_filename(path: &Path) -> Option<chrono::DateTime<Local>> {
     let base = path.file_name()?.to_str()?;
     let patterns = [
-        (Regex::new(r"(\d{4})(\d{2})(\d{2})[_-](\d{2})(\d{2})(\d{2})\d*").ok()?, false),
-        (Regex::new(r"(\d{4})-(\d{1,2})-(\d{1,2})(?:[ _-](\d{2})(\d{2})(\d{2})\d*)?").ok()?, false),
-        (Regex::new(r"(?:^|[^0-9])(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(?:[^0-9]|$)").ok()?, false),
+        (\n            Regex::new(r"(\d{4})(\d{2})(\d{2})[_-](\d{2})(\d{2})(\d{2})\d*").ok()?,\n            false,\n        ),
+        (\n            Regex::new(r"(\d{4})-(\d{1,2})-(\d{1,2})(?:[ _-](\d{2})(\d{2})(\d{2})\d*)?").ok()?,\n            false,\n        ),
+        (\n            Regex::new(r"(?:^|[^0-9])(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(?:[^0-9]|$)")\n                .ok()?,\n            false,\n        ),
         (Regex::new(r"(?:^|[^0-9])(1\d{12})(?:[^0-9]|$)").ok()?, true),
     ];
 
