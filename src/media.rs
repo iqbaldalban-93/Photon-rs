@@ -45,7 +45,9 @@ fn matches_ambiguous_video_extension(path: &Path) -> bool {
                 || (bytes.len() >= 197 && bytes[4] == 0x47 && bytes[196] == 0x47)
         }
         "mod" | "tod" => {
-            let Some(bytes) = read_header(path) else {\n                return true;\n            };
+            let Some(bytes) = read_header(path) else {
+                return true;
+            };
             bytes.len() >= 4 && bytes[0..3] == [0, 0, 1]
         }
         _ => true,
