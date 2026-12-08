@@ -3,8 +3,8 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
 mod config;
-mod media;
 mod filename;
+mod media;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -62,6 +62,12 @@ fn main() -> Result<()> {
             let path = config::config_path()?;
             let settings = config::load(&path)?;
             print!("{}", toml::to_string_pretty(&settings)?);
+        }
+        Some(Command::DateFromFilename { path }) => {
+            match filename::parse_timestamp_from_filename(&path) {
+                Some(timestamp) => println!("{}", timestamp.to_rfc3339()),
+                None => anyhow::bail!("no valid capture date found in {}", path.display()),
+            }
         }
         None => {
             println!("Photon-rs foundation. Run 'photon --help' to see available commands.");
