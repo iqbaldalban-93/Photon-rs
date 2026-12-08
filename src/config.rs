@@ -111,8 +111,19 @@ pub fn config_path() -> Result<PathBuf> {
 
 pub fn load(path: &Path) -> Result<Config> {
     if !path.exists() {
-        return Ok(Config::default());
+        let legacy_path = path.with_file_name("Photon.config");
+        if !legacy_path.exists() {
+            return Ok(Config::default());
+        }
+        let input = fs::read_to_string(&legacy_path)
+            .with_context(|| format!("failed to read legacy config {}", legacy_path.display()))?;
+        let mut config: Config = serde_yaml::from_str(&input)
+            .with_context(|| format!("invalid legacy config {}", legacy_path.display()))?;
+        config.validate();
+        save(path, &config)?;
+        return Ok(config);
     }
+
     let input = fs::read_to_string(path)
         .with_context(|| format!("failed to read config {}", path.display()))?;
     let mut config: Config =
