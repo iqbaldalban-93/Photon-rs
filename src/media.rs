@@ -3,13 +3,13 @@ use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
 const IMAGE_EXTENSIONS: &[&str] = &[
-    "avif", "bmp", "gif", "heic", "heif", "ico", "jpg", "jpeg", "png", "tif", "tiff",
-    "webp", "cr2", "cr3", "nef", "arw", "orf", "raf", "rw2", "pef", "sr2", "dng",
+    "avif", "bmp", "gif", "heic", "heif", "ico", "jpg", "jpeg", "png", "tif", "tiff", "webp",
+    "cr2", "cr3", "nef", "arw", "orf", "raf", "rw2", "pef", "sr2", "dng",
 ];
 
 const VIDEO_EXTENSIONS: &[&str] = &[
-    "3gp", "3g2", "asf", "avi", "divx", "m2t", "m2ts", "m4v", "mkv", "mmv", "mod",
-    "mov", "mp4", "mpg", "mpeg", "mts", "tod", "wmv", "ts",
+    "3gp", "3g2", "asf", "avi", "divx", "m2t", "m2ts", "m4v", "mkv", "mmv", "mod", "mov", "mp4",
+    "mpg", "mpeg", "mts", "tod", "wmv", "ts",
 ];
 
 pub fn is_supported_media(path: &Path) -> bool {
@@ -37,13 +37,15 @@ pub fn discover(path: &Path, recursive: bool) -> Result<Vec<PathBuf>> {
         });
     }
 
-    let walker = WalkDir::new(path).follow_links(false).into_iter().filter_entry(|entry| {
-        recursive || entry.depth() <= 1
-    });
+    let walker = WalkDir::new(path)
+        .follow_links(false)
+        .into_iter()
+        .filter_entry(|entry| recursive || entry.depth() <= 1);
 
     let mut files = Vec::new();
     for entry in walker {
-        let entry = entry.with_context(|| format!("failed to read directory under {}", path.display()))?;
+        let entry =
+            entry.with_context(|| format!("failed to read directory under {}", path.display()))?;
         if entry.file_type().is_file() && is_supported_media(entry.path()) {
             files.push(entry.into_path());
         }
