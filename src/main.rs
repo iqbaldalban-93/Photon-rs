@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 mod config;
 mod media;
+mod filename;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -32,6 +33,8 @@ enum Command {
     ConfigInit,
     /// Print the loaded configuration as TOML.
     ConfigShow,
+    /// Parse a capture date from a media filename.
+    DateFromFilename { path: PathBuf },
 }
 
 fn main() -> Result<()> {
