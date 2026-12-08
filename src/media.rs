@@ -13,13 +13,34 @@ const VIDEO_EXTENSIONS: &[&str] = &[
 ];
 
 pub fn is_supported_media(path: &Path) -> bool {
-    path.extension()
+    let extension = path.extension()
         .and_then(|ext| ext.to_str())
         .map(|ext| {
             let ext = ext.to_ascii_lowercase();
             IMAGE_EXTENSIONS.contains(&ext.as_str()) || VIDEO_EXTENSIONS.contains(&ext.as_str())
         })
-        .unwrap_or(false)
+        .unwrap_or(false);
+    if !extension {
+        return false;
+    }
+    matches_ambiguous_video_extension(path)
+}
+
+/// Photon checks the file signature for extensions that commonly collide with source files.
+fn matches_ambiguous_video_extension(path: &Path) -> bool {
+    let ext = path.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
+    match ext.as_str() {
+        "ts" => {
+            let Ok(bytes) = std::fs::read(path) else { return true };
+            (bytes.len() >= 1 && bytes[0] == 0x47 && (bytes.len() < 189 || bytes[188] == 0x47))
+                || (bytes.len() >= 197 && bytes[4] == 0x47 && bytes[196] == 0x47)
+        }
+        "mod" | "tod" => {
+            let Ok(bytes) = std::fs::read(path) else { return true };
+            bytes.len() >= 4 && bytes[0..3] == [0, 0, 1]
+        }
+        _ => true,
+    }
 }
 
 /// Discover supported media. Non-recursive mode examines only direct children.
@@ -63,7 +84,21 @@ mod tests {
         assert!(is_supported_media(Path::new("holiday.JPG")));
         assert!(is_supported_media(Path::new("clip.MP4")));
         assert!(!is_supported_media(Path::new("notes.txt")));
-        assert!(is_supported_media(Path::new("source.ts")));
+        assert!(!is_supported_media(Path::new("source.ts")));
+    }
+
+    #[test]
+    fn ambiguous_video_extensions_require_video_signatures() {
+        let dir = tempfile::tempdir().unwrap();
+        let ts = dir.path().join("capture.ts");
+        std::fs::write(&ts, vec![0x47; 197]).unwrap();
+        assert!(is_supported_media(&ts));
+        let source = dir.path().join("source.ts");
+        std::fs::write(&source, b"const answer = 42;").unwrap();
+        assert!(!is_supported_media(&source));
+        let mod_file = dir.path().join("capture.mod");
+        std::fs::write(&mod_file, [0, 0, 1, 0xBA]).unwrap();
+        assert!(is_supported_media(&mod_file));
     }
 
     #[test]
