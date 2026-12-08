@@ -1,4 +1,6 @@
 use anyhow::{Context, Result, bail};
+use std::fs::File;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
@@ -31,16 +33,23 @@ fn matches_ambiguous_video_extension(path: &Path) -> bool {
     let ext = path.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
     match ext.as_str() {
         "ts" => {
-            let Ok(bytes) = std::fs::read(path) else { return true };
-            (bytes.len() >= 1 && bytes[0] == 0x47 && (bytes.len() < 189 || bytes[188] == 0x47))
+            let Some(bytes) = read_header(path) else { return true };
+            (!bytes.is_empty() && bytes[0] == 0x47 && (bytes.len() < 189 || bytes[188] == 0x47))
                 || (bytes.len() >= 197 && bytes[4] == 0x47 && bytes[196] == 0x47)
         }
         "mod" | "tod" => {
-            let Ok(bytes) = std::fs::read(path) else { return true };
+            let Some(bytes) = read_header(path) else { return true };
             bytes.len() >= 4 && bytes[0..3] == [0, 0, 1]
         }
         _ => true,
     }
+}
+
+fn read_header(path: &Path) -> Option<Vec<u8>> {
+    let mut file = File::open(path).ok()?;
+    let mut bytes = [0u8; 197];
+    let count = file.read(&mut bytes).ok()?;
+    Some(bytes[..count].to_vec())
 }
 
 /// Discover supported media. Non-recursive mode examines only direct children.
