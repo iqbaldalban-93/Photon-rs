@@ -15,7 +15,8 @@ const VIDEO_EXTENSIONS: &[&str] = &[
 ];
 
 pub fn is_supported_media(path: &Path) -> bool {
-    let extension = path.extension()
+    let extension = path
+        .extension()
         .and_then(|ext| ext.to_str())
         .map(|ext| {
             let ext = ext.to_ascii_lowercase();
@@ -30,10 +31,16 @@ pub fn is_supported_media(path: &Path) -> bool {
 
 /// Photon checks the file signature for extensions that commonly collide with source files.
 fn matches_ambiguous_video_extension(path: &Path) -> bool {
-    let ext = path.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
+    let ext = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
     match ext.as_str() {
         "ts" => {
-            let Some(bytes) = read_header(path) else { return true };
+            let Some(bytes) = read_header(path) else {
+                return true;
+            };
             (!bytes.is_empty() && bytes[0] == 0x47 && (bytes.len() < 189 || bytes[188] == 0x47))
                 || (bytes.len() >= 197 && bytes[4] == 0x47 && bytes[196] == 0x47)
         }
