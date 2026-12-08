@@ -76,7 +76,11 @@ pub struct WatchedFolder {
 
 impl Default for WatchedFolder {
     fn default() -> Self {
-        Self {\n            path: String::new(),\n            album: String::new(),\n            enabled: true,\n        }
+        Self {
+            path: String::new(),
+            album: String::new(),
+            enabled: true,
+        }
     }
 }
 
@@ -90,7 +94,11 @@ pub struct SavedAlbum {
 
 impl Default for SavedAlbum {
     fn default() -> Self {
-        Self {\n            account: String::new(),\n            name: String::new(),\n            key: String::new(),\n        }
+        Self {
+            account: String::new(),
+            name: String::new(),
+            key: String::new(),
+        }
     }
 }
 
@@ -117,8 +125,8 @@ pub fn load(path: &Path) -> Result<Config> {
     }
     let input = fs::read_to_string(path)
         .with_context(|| format!("failed to read config {}", path.display()))?;
-    let mut config: Config = toml::from_str(&input)
-        .with_context(|| format!("invalid config {}", path.display()))?;
+    let mut config: Config =
+        toml::from_str(&input).with_context(|| format!("invalid config {}", path.display()))?;
     config.validate();
     Ok(config)
 }
@@ -128,10 +136,15 @@ pub fn save(path: &Path, config: &Config) -> Result<()> {
     let mut validated = config.clone();
     validated.validate();
     let contents = toml::to_string_pretty(&validated).context("failed to serialize config")?;
-    let parent = path\n        .parent()\n        .context("config path has no parent directory")?;
+    let parent = path
+        .parent()
+        .context("config path has no parent directory")?;
     fs::create_dir_all(parent)
         .with_context(|| format!("failed to create config directory {}", parent.display()))?;
-    let file_name = path\n        .file_name()\n        .context("config path has no filename")?\n        .to_string_lossy();
+    let file_name = path
+        .file_name()
+        .context("config path has no filename")?
+        .to_string_lossy();
     let temporary = parent.join(format!(".{file_name}.tmp"));
     fs::write(&temporary, contents)
         .with_context(|| format!("failed to write temporary config {}", temporary.display()))?;
@@ -171,7 +184,9 @@ mod tests {
         config.selected = "person@example.com".into();
         config.recursive = true;
         config.watched_folders.push(WatchedFolder {
-            path: "/photos".into(),\n            album: "Trips".into(),\n            enabled: true,
+            path: "/photos".into(),
+            album: "Trips".into(),
+            enabled: true,
         });
         save(&path, &config).unwrap();
         assert_eq!(load(&path).unwrap(), config);
@@ -179,7 +194,12 @@ mod tests {
 
     #[test]
     fn validation_clamps_unsafe_values() {
-        let mut config = Config {\n            upload_threads: 255,\n            sync_threads: 0,\n            library_web_port: 0,\n            ..Config::default()\n        };
+        let mut config = Config {
+            upload_threads: 255,
+            sync_threads: 0,
+            library_web_port: 0,
+            ..Config::default()
+        };
         config.validate();
         assert_eq!(config.upload_threads, MAX_UPLOAD_THREADS);
         assert_eq!(config.sync_threads, 1);
