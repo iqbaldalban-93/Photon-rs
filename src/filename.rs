@@ -2,14 +2,24 @@ use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveTime, TimeZone, Timelike
 use regex::Regex;
 use std::path::Path;
 
-/// Extract the capture timestamp from common camera and phone filename formats.
+/// Extract a capture timestamp from common camera and phone filename formats.
 /// Date-only names are interpreted as noon, matching the original Go client.
-pub fn parse_timestamp_from_filename(path: &Path) -> Option<chrono::DateTime<Local>> {
+pub fn parse_timestamp_from_filename(path: &Path) -> Option<DateTime<Local>> {
     let base = path.file_name()?.to_str()?;
     let patterns = [
-        (\n            Regex::new(r"(\d{4})(\d{2})(\d{2})[_-](\d{2})(\d{2})(\d{2})\d*").ok()?,\n            false,\n        ),
-        (\n            Regex::new(r"(\d{4})-(\d{1,2})-(\d{1,2})(?:[ _-](\d{2})(\d{2})(\d{2})\d*)?").ok()?,\n            false,\n        ),
-        (\n            Regex::new(r"(?:^|[^0-9])(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(?:[^0-9]|$)")\n                .ok()?,\n            false,\n        ),
+        (
+            Regex::new(r"(\d{4})(\d{2})(\d{2})[_-](\d{2})(\d{2})(\d{2})\d*").ok()?,
+            false,
+        ),
+        (
+            Regex::new(r"(\d{4})-(\d{1,2})-(\d{1,2})(?:[ _-](\d{2})(\d{2})(\d{2})\d*)?").ok()?,
+            false,
+        ),
+        (
+            Regex::new(r"(?:^|[^0-9])(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(?:[^0-9]|$)")
+                .ok()?,
+            false,
+        ),
         (Regex::new(r"(?:^|[^0-9])(1\d{12})(?:[^0-9]|$)").ok()?, true),
     ];
 
@@ -26,16 +36,14 @@ pub fn parse_timestamp_from_filename(path: &Path) -> Option<chrono::DateTime<Loc
                 continue;
             };
             let local = timestamp.with_timezone(&Local);
-            let year = local.year();
-            if valid_year(year) {
+            if valid_year(local.year()) {
                 return Some(local);
             }
             continue;
         }
 
         let parse_part = |index: usize| captures.get(index)?.as_str().parse::<u32>().ok();
-        let (Some(year), Some(month), Some(day)) =
-            (parse_part(1), parse_part(2), parse_part(3))
+        let (Some(year), Some(month), Some(day)) = (parse_part(1), parse_part(2), parse_part(3))
         else {
             continue;
         };
@@ -49,8 +57,7 @@ pub fn parse_timestamp_from_filename(path: &Path) -> Option<chrono::DateTime<Loc
         let Some(time) = NaiveTime::from_hms_opt(hour, minute, second) else {
             continue;
         };
-        let naive = date.and_time(time);
-        if let Some(local) = Local.from_local_datetime(&naive).earliest() {
+        if let Some(local) = Local.from_local_datetime(&date.and_time(time)).earliest() {
             return Some(local);
         }
     }
@@ -62,7 +69,6 @@ fn valid_year(year: i32) -> bool {
     (1990..=Local::now().year() + 1).contains(&year)
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -71,10 +77,7 @@ mod tests {
     fn parses_compact_camera_timestamp() {
         let parsed = parse_timestamp_from_filename(Path::new("IMG_20240102_030405.jpg")).unwrap();
         assert_eq!((parsed.year(), parsed.month(), parsed.day()), (2024, 1, 2));
-        assert_eq!(
-            (parsed.hour(), parsed.minute(), parsed.second()),
-            (3, 4, 5)
-        );
+        assert_eq!((parsed.hour(), parsed.minute(), parsed.second()), (3, 4, 5));
     }
 
     #[test]
