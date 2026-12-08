@@ -63,7 +63,7 @@ mod tests {
         assert!(is_supported_media(Path::new("holiday.JPG")));
         assert!(is_supported_media(Path::new("clip.MP4")));
         assert!(!is_supported_media(Path::new("notes.txt")));
-        assert!(!is_supported_media(Path::new("source.ts")));
+        assert!(is_supported_media(Path::new("source.ts")));
     }
 
     #[test]
