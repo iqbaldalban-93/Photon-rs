@@ -28,6 +28,10 @@ enum Command {
     },
     /// Print the path where Photon will store its user configuration.
     ConfigPath,
+    /// Create the configuration file with defaults if it does not exist.
+    ConfigInit,
+    /// Print the loaded configuration as TOML.
+    ConfigShow,
 }
 
 fn main() -> Result<()> {
@@ -44,6 +48,17 @@ fn main() -> Result<()> {
         Some(Command::ConfigPath) => {
             let path = config::config_path()?;
             println!("{}", path.display());
+        }
+        Some(Command::ConfigInit) => {
+            let path = config::config_path()?;
+            let settings = config::load(&path)?;
+            config::save(&path, &settings)?;
+            println!("Configuration ready: {}", path.display());
+        }
+        Some(Command::ConfigShow) => {
+            let path = config::config_path()?;
+            let settings = config::load(&path)?;
+            print!("{}", toml::to_string_pretty(&settings)?);
         }
         None => {
             println!("Photon-rs foundation. Run 'photon --help' to see available commands.");
