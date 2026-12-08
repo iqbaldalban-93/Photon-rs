@@ -1,4 +1,4 @@
-use chrono::{Local, NaiveDate, NaiveTime, TimeZone};
+use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveTime, TimeZone, Timelike};
 use regex::Regex;
 use std::path::Path;
 
@@ -22,7 +22,7 @@ pub fn parse_timestamp_from_filename(path: &Path) -> Option<chrono::DateTime<Loc
             let Ok(millis) = captures[1].parse::<i64>() else {
                 continue;
             };
-            let Some(timestamp) = chrono::DateTime::from_timestamp_millis(millis) else {
+            let Some(timestamp) = DateTime::<chrono::Utc>::from_timestamp_millis(millis) else {
                 continue;
             };
             let local = timestamp.with_timezone(&Local);
@@ -62,7 +62,6 @@ fn valid_year(year: i32) -> bool {
     (1990..=Local::now().year() + 1).contains(&year)
 }
 
-use chrono::Datelike;
 
 #[cfg(test)]
 mod tests {
