@@ -84,7 +84,7 @@ impl Default for WatchedFolder {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct SavedAlbum {
     pub account: String,
@@ -186,15 +186,6 @@ pub struct SavedAlbum {
     pub key: String,
 }
 
-impl Default for SavedAlbum {
-    fn default() -> Self {
-        Self {
-            account: String::new(),
-            name: String::new(),
-            key: String::new(),
-        }
-    }
-}
 
 impl Config {
     /// Clamp persisted concurrency and network-port settings to supported ranges.
@@ -274,9 +265,11 @@ mod tests {
     fn save_and_load_round_trip() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("nested").join("Photon.toml");
-        let mut config = Config::default();
-        config.selected = "person@example.com".into();
-        config.recursive = true;
+        let mut config = Config {
+            selected: "person@example.com".into(),
+            recursive: true,
+            ..Config::default()
+        };
         config.watched_folders.push(WatchedFolder {
             path: "/photos".into(),
             album: "Trips".into(),
