@@ -1,0 +1,8 @@
+/target
+.DS_Store
+*.log
+Photon.config
+history.db
+*.db-shm
+*.db-wal
+.env
