@@ -5,8 +5,9 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 ## Foundation
 
 - [x] Rust project and CLI entry point
-- [x] Supported-media extension scanner (initial pass)
-- [ ] Configuration model, validation, portable data directory, and Go config migration
+- [x] Supported-media extension scanner and signature checks for ambiguous `.ts`, `.mod`, and `.tod` files
+- [x] Rust configuration model, defaults, validation, TOML persistence, and config-path resolution
+- [ ] Portable data directory and migration from the Go YAML `Photon.config` format
 - [ ] SQLite schema and migrations for upload history
 - [ ] File fingerprint cache (path, size, mtime, SHA-1)
 - [ ] EXIF capture-date extraction and filename timestamp parsing
