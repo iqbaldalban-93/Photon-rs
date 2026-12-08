@@ -1,0 +1,56 @@
+# Porting plan
+
+This plan tracks the behavioral surface documented by the Go Photon application. Checkboxes indicate implementation status in this Rust repository, not design intent.
+
+## Foundation
+
+- [x] Rust project and CLI entry point
+- [x] Supported-media extension scanner (initial pass)
+- [ ] Configuration model, validation, portable data directory, and Go config migration
+- [ ] SQLite schema and migrations for upload history
+- [ ] File fingerprint cache (path, size, mtime, SHA-1)
+- [ ] EXIF capture-date extraction and filename timestamp parsing
+
+## Google Photos integration
+
+- [ ] Authentication flows and secure credential storage
+- [ ] Account selection and multiple credentials
+- [ ] API client, proxy support, token refresh, and error classification
+- [ ] Resumable upload-token / media transfer / commit pipeline
+- [ ] Duplicate detection by remote hash
+- [ ] Album listing, creation, selection, and 20,000-item splitting
+
+## Upload engine
+
+- [ ] Queue batches sequentially
+- [ ] Bounded concurrent workers (1–32)
+- [ ] Adaptive concurrency on retry/success
+- [ ] Progress, speed, ETA, per-file state, and event stream
+- [ ] Pause, resume, cancel, skip, and queued-file removal
+- [ ] Retry failed items and persist resumable batches
+- [ ] Optional move-to-trash only after verified successful upload
+
+## Other workflows
+
+- [ ] Watched folders with settle/debounce behavior
+- [ ] Account-to-account library sync with per-target durable history
+- [ ] Browser library server and web UI
+- [ ] Desktop UI, tray lifecycle, and system notifications
+- [ ] Terminal dashboard and keyboard navigation
+
+## Verification
+
+- [ ] Unit tests for configuration, media detection, metadata, and history
+- [ ] Mocked HTTP tests for authentication and upload protocol
+- [ ] Integration tests for queue interruption and restart recovery
+- [ ] Cross-platform CI (Linux, Windows, macOS)
+- [ ] Documented migration and backup procedure
+
+## Porting principles
+
+1. Port behavior, not Go implementation details.
+2. Keep network operations behind testable traits and mock all remote interactions in tests.
+3. Persist state transitions before reporting work as complete.
+4. Cancellation and pause must be cooperative and must not corrupt an in-flight upload.
+5. Do not delete or move originals until remote commit success is confirmed.
+6. Treat Google Photos' undocumented/private endpoints as unstable and isolate them behind one client module.
