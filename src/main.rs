@@ -5,7 +5,11 @@ use std::path::PathBuf;
 mod media;
 
 #[derive(Debug, Parser)]
-#[command(name = "photon", version, about = "Rust rewrite of the Photon Google Photos client")]
+#[command(
+    name = "photon",
+    version,
+    about = "Rust rewrite of the Photon Google Photos client"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
