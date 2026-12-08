@@ -23,7 +23,7 @@ A Rust rewrite of [Photon](https://github.com/iqbaldalban-93/Photon), an unoffic
 | `photon-console` | Ratatui terminal interface |
 | `photon-web` | Optional browser library |
 
-The initial commit establishes a buildable Rust CLI foundation and media scanner. Features are being ported incrementally; see [PORTING.md](docs/PORTING.md).
+The current foundation includes media discovery (including signature checks for ambiguous video extensions) and a validated TOML configuration model. The original Go YAML config is not yet migrated. Features are being ported incrementally; see [PORTING.md](docs/PORTING.md).
 
 ## Build
 
