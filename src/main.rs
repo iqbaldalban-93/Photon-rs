@@ -2,6 +2,7 @@ use anyhow::Result;
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
+mod config;
 mod media;
 
 #[derive(Debug, Parser)]
@@ -41,9 +42,7 @@ fn main() -> Result<()> {
             }
         }
         Some(Command::ConfigPath) => {
-            let path = directories::ProjectDirs::from("com", "DalBan", "Photon")
-                .map(|dirs| dirs.config_dir().join("Photon.toml"))
-                .ok_or_else(|| anyhow::anyhow!("could not determine the user config directory"))?;
+            let path = config::config_path()?;
             println!("{}", path.display());
         }
         None => {
