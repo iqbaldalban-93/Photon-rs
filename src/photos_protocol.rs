@@ -338,8 +338,19 @@ fn lv(field: u32, value: u64) -> Vec<u8> {
 fn lm(field: u32, parts: Vec<Vec<u8>>) -> Vec<u8> {
     lb(field, &parts.into_iter().flatten().collect::<Vec<_>>())
 }
-macro_rules! b { ($f:expr) => { lb($f, &[]) }; ($f:expr,$v:expr) => { lb($f,$v) }; }
-macro_rules! v { ($f:expr,$v:expr) => { lv($f,$v) }; }
+macro_rules! b {
+    ($f:expr) => {
+        lb($f, &[])
+    };
+    ($f:expr,$v:expr) => {
+        lb($f, $v)
+    };
+}
+macro_rules! v {
+    ($f:expr,$v:expr) => {
+        lv($f, $v)
+    };
+}
 macro_rules! m { ($f:expr; $($x:expr),* $(,)?) => { lm($f, vec![$($x),*]) }; }
 macro_rules! cat { ($($x:expr),* $(,)?) => { vec![$($x),*].into_iter().flatten().collect::<Vec<u8>>() }; }
 
@@ -373,8 +384,18 @@ pub fn library_state_request() -> Vec<u8> {
         b!(15),m!(16;b!(1)),b!(18),m!(19;m!(4;b!(2)),m!(6;b!(2),b!(3)),m!(7;b!(2),b!(3)),b!(8),b!(9)),b!(20),b!(22),b!(24),b!(25),b!(26));
     let sync = m!(9;m!(1;m!(2;b!(1),b!(2))),m!(2;m!(3;v!(2,1))),m!(3;b!(2)),b!(4),m!(7;b!(1)),m!(8;v!(1,2),b!(2,&[1,2,3,5,6,7])),b!(9),m!(11;b!(1)));
     let library_flags = cat!(
-        v!(4,2),v!(4,1),v!(4,6),v!(4,8),v!(4,10),v!(4,15),
-        v!(4,18),v!(4,13),v!(4,17),v!(4,19),v!(4,14),v!(4,20)
+        v!(4, 2),
+        v!(4, 1),
+        v!(4, 6),
+        v!(4, 8),
+        v!(4, 10),
+        v!(4, 15),
+        v!(4, 18),
+        v!(4, 13),
+        v!(4, 17),
+        v!(4, 19),
+        v!(4, 14),
+        v!(4, 20)
     );
     let library_extension = m!(1;
         m!(1;library_flags,v!(5,6),v!(6,2),v!(7,1),v!(8,2),
@@ -413,9 +434,17 @@ pub fn library_state_request() -> Vec<u8> {
         b!(11),b!(12),b!(13),b!(14),m!(16;b!(1))
     );
     let features = cat!(
-        library,media,album,b!(6,b""),v!(7,2),sync,
-        v!(11,1),v!(11,2),v!(11,6),
-        m!(12;m!(2;b!(1),b!(2)),m!(3;b!(1)),b!(4)),b!(13),
+        library,
+        media,
+        album,
+        b!(6, b""),
+        v!(7, 2),
+        sync,
+        v!(11, 1),
+        v!(11, 2),
+        v!(11, 6),
+        m!(12;m!(2;b!(1),b!(2)),m!(3;b!(1)),b!(4)),
+        b!(13),
         m!(15;m!(3;v!(1,1))),
         m!(18;library_extension),
         m!(19;
@@ -432,5 +461,5 @@ pub fn library_state_request() -> Vec<u8> {
     );
     let top1 = lm(1, vec![features]);
     let top2 = m!(2;m!(1;m!(1;m!(1;m!(1)))),b!(2));
-    [top1,top2].concat()
+    [top1, top2].concat()
 }
