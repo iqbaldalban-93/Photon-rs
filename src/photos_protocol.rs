@@ -174,164 +174,6 @@ pub fn parse_create_album_response(response: &[u8]) -> Result<String, ProtoError
     Ok(album.string(1).unwrap_or_default().to_owned())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn library_state_request_has_expected_top_level_declarations() {
-        let request = library_state_request();
-        let parsed = Message::parse(&request).unwrap();
-        let state = parsed.nested(1).unwrap().unwrap();
-        assert!(state.nested(1).unwrap().is_some());
-        assert!(state.nested(2).unwrap().is_some());
-        assert!(state.nested(3).unwrap().is_some());
-        assert_eq!(state.varint(7), Some(2));
-        assert_eq!(state.repeated(11).count(), 3);
-        let continuation = parsed.nested(2).unwrap().unwrap();
-        assert!(continuation.nested(1).unwrap().is_some());
-    }
-
-    #[test]
-    fn delete_and_rename_album_requests_match_go_layout() {
-        let delete = Message::parse(&delete_album_request("album-key")).unwrap();
-        assert_eq!(delete.string(1), Some("album-key"));
-
-        let rename = Message::parse(&rename_album_request("album-key", "New name")).unwrap();
-        assert_eq!(rename.string(1), Some("album-key"));
-        assert_eq!(rename.string(2), Some("New name"));
-        assert_eq!(rename.varint(3), Some(1));
-    }
-
-    #[test]
-    fn create_album_request_matches_go_field_layout() {
-        let keys = vec!["media-one".to_owned(), "media-two".to_owned()];
-        let request =
-            Message::parse(&create_album_request("Holiday", &keys, 1_700_000_000)).unwrap();
-        assert_eq!(request.string(1), Some("Holiday"));
-        assert_eq!(request.varint(2), Some(1_700_000_000));
-        assert_eq!(request.varint(3), Some(1));
-        let items: Vec<_> = request.repeated(4).collect();
-        assert_eq!(items.len(), 2);
-        for (item, expected) in items.iter().zip(keys.iter()) {
-            let Value::Bytes(bytes) = item else {
-                panic!("album item must be a message");
-            };
-            let wrapper = Message::parse(bytes).unwrap();
-            assert_eq!(
-                wrapper.nested(1).unwrap().unwrap().string(1),
-                Some(expected.as_str())
-            );
-        }
-        assert!(request.nested(6).unwrap().is_some());
-        assert_eq!(request.nested(7).unwrap().unwrap().varint(1), Some(3));
-        let device = request.nested(8).unwrap().unwrap();
-        assert_eq!(device.string(3), Some(DEFAULT_MODEL));
-        assert_eq!(device.string(4), Some(DEFAULT_MAKE));
-        assert_eq!(device.varint(5), Some(ANDROID_API_VERSION as u64));
-    }
-
-    #[test]
-    fn add_and_remove_album_requests_match_go_field_layout() {
-        let keys = vec!["media-one".to_owned(), "media-two".to_owned()];
-        for (remove, action) in [(false, 2), (true, 1)] {
-            let request =
-                Message::parse(&album_media_request("album-key", &keys, 123, remove)).unwrap();
-            assert_eq!(request.string(2), Some("album-key"));
-            assert_eq!(request.repeated(1).count(), 2);
-            assert_eq!(request.nested(5).unwrap().unwrap().varint(1), Some(action));
-            assert_eq!(request.varint(7), Some(123));
-        }
-    }
-
-    #[test]
-    fn parses_create_album_key() {
-        let mut response = Builder::new();
-        response.message(1, |album| {
-            album.string(1, "AF1Qip-album");
-        });
-        assert_eq!(
-            parse_create_album_response(&response.finish()).unwrap(),
-            "AF1Qip-album"
-        );
-        assert_eq!(parse_create_album_response(&[]).unwrap(), "");
-    }
-
-    #[test]
-    fn upload_token_request_matches_go_field_layout() {
-        let parsed = Message::parse(&upload_token_request(1234)).unwrap();
-        assert_eq!(parsed.varint(1), Some(2));
-        assert_eq!(parsed.varint(2), Some(2));
-        assert_eq!(parsed.varint(3), Some(1));
-        assert_eq!(parsed.varint(4), Some(3));
-        assert_eq!(parsed.varint(7), Some(1234));
-    }
-
-    #[test]
-    fn hash_check_request_contains_sha1_in_nested_field_one() {
-        let sha1 = [9_u8; 20];
-        let request = Message::parse(&hash_check_request(&sha1)).unwrap();
-        let outer = request.nested(1).unwrap().unwrap();
-        let hash = outer.nested(1).unwrap().unwrap();
-        assert_eq!(hash.bytes(1), Some(&sha1[..]));
-        assert!(outer.nested(2).unwrap().is_some());
-    }
-
-    #[test]
-    fn commit_request_contains_media_and_device_metadata() {
-        let request = Message::parse(&commit_request(
-            b"finalize",
-            "photo.jpg",
-            &[1, 2, 3],
-            1_700_000_000,
-            DEFAULT_MODEL,
-            3,
-        ))
-        .unwrap();
-        let media = request.nested(1).unwrap().unwrap();
-        assert_eq!(media.bytes(1), Some(&b"finalize"[..]));
-        assert_eq!(media.string(2), Some("photo.jpg"));
-        assert_eq!(media.bytes(3), Some(&[1, 2, 3][..]));
-        let timestamp = media.nested(4).unwrap().unwrap();
-        assert_eq!(timestamp.varint(1), Some(1_700_000_000));
-        assert_eq!(timestamp.varint(2), Some(COMMIT_TIMESTAMP_FIELD as u64));
-        assert_eq!(media.varint(7), Some(3));
-        assert_eq!(media.varint(10), Some(1));
-        let device = request.nested(2).unwrap().unwrap();
-        assert_eq!(device.string(3), Some(DEFAULT_MODEL));
-        assert_eq!(device.string(4), Some(DEFAULT_MAKE));
-        assert_eq!(device.varint(5), Some(ANDROID_API_VERSION as u64));
-        assert_eq!(request.bytes(3), Some(&[1, 3][..]));
-    }
-
-    #[test]
-    fn parses_hash_and_commit_responses() {
-        let mut hash = Builder::new();
-        hash.message(1, |outer| {
-            outer.message(2, |matches| {
-                matches.message(2, |media| {
-                    media.string(1, "media-key");
-                });
-            });
-        });
-        assert_eq!(
-            parse_hash_check_response(&hash.finish()).unwrap(),
-            Some("media-key".into())
-        );
-
-        let mut commit = Builder::new();
-        commit.message(1, |item| {
-            item.message(3, |result| {
-                result.string(1, "committed-key");
-            });
-        });
-        assert_eq!(
-            parse_commit_response(&commit.finish()).unwrap(),
-            "committed-key"
-        );
-    }
-}
-
 /// Endpoint returning the Google Photos library state, including album metadata.
 pub const LIBRARY_STATE_ENDPOINT: &str =
     "https://photosdata-pa.googleapis.com/6439526531001121323/18047484249733410717";
@@ -499,4 +341,163 @@ pub fn library_state_request() -> Vec<u8> {
     let top1 = lm(1, vec![features]);
     let top2 = m!(2;nested_twice,b!(2));
     [top1, top2].concat()
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn library_state_request_has_expected_top_level_declarations() {
+        let request = library_state_request();
+        let parsed = Message::parse(&request).unwrap();
+        let state = parsed.nested(1).unwrap().unwrap();
+        assert!(state.nested(1).unwrap().is_some());
+        assert!(state.nested(2).unwrap().is_some());
+        assert!(state.nested(3).unwrap().is_some());
+        assert_eq!(state.varint(7), Some(2));
+        assert_eq!(state.repeated(11).count(), 3);
+        let continuation = parsed.nested(2).unwrap().unwrap();
+        assert!(continuation.nested(1).unwrap().is_some());
+    }
+
+    #[test]
+    fn delete_and_rename_album_requests_match_go_layout() {
+        let delete = Message::parse(&delete_album_request("album-key")).unwrap();
+        assert_eq!(delete.string(1), Some("album-key"));
+
+        let rename = Message::parse(&rename_album_request("album-key", "New name")).unwrap();
+        assert_eq!(rename.string(1), Some("album-key"));
+        assert_eq!(rename.string(2), Some("New name"));
+        assert_eq!(rename.varint(3), Some(1));
+    }
+
+    #[test]
+    fn create_album_request_matches_go_field_layout() {
+        let keys = vec!["media-one".to_owned(), "media-two".to_owned()];
+        let request =
+            Message::parse(&create_album_request("Holiday", &keys, 1_700_000_000)).unwrap();
+        assert_eq!(request.string(1), Some("Holiday"));
+        assert_eq!(request.varint(2), Some(1_700_000_000));
+        assert_eq!(request.varint(3), Some(1));
+        let items: Vec<_> = request.repeated(4).collect();
+        assert_eq!(items.len(), 2);
+        for (item, expected) in items.iter().zip(keys.iter()) {
+            let Value::Bytes(bytes) = item else {
+                panic!("album item must be a message");
+            };
+            let wrapper = Message::parse(bytes).unwrap();
+            assert_eq!(
+                wrapper.nested(1).unwrap().unwrap().string(1),
+                Some(expected.as_str())
+            );
+        }
+        assert!(request.nested(6).unwrap().is_some());
+        assert_eq!(request.nested(7).unwrap().unwrap().varint(1), Some(3));
+        let device = request.nested(8).unwrap().unwrap();
+        assert_eq!(device.string(3), Some(DEFAULT_MODEL));
+        assert_eq!(device.string(4), Some(DEFAULT_MAKE));
+        assert_eq!(device.varint(5), Some(ANDROID_API_VERSION as u64));
+    }
+
+    #[test]
+    fn add_and_remove_album_requests_match_go_field_layout() {
+        let keys = vec!["media-one".to_owned(), "media-two".to_owned()];
+        for (remove, action) in [(false, 2), (true, 1)] {
+            let request =
+                Message::parse(&album_media_request("album-key", &keys, 123, remove)).unwrap();
+            assert_eq!(request.string(2), Some("album-key"));
+            assert_eq!(request.repeated(1).count(), 2);
+            assert_eq!(request.nested(5).unwrap().unwrap().varint(1), Some(action));
+            assert_eq!(request.varint(7), Some(123));
+        }
+    }
+
+    #[test]
+    fn parses_create_album_key() {
+        let mut response = Builder::new();
+        response.message(1, |album| {
+            album.string(1, "AF1Qip-album");
+        });
+        assert_eq!(
+            parse_create_album_response(&response.finish()).unwrap(),
+            "AF1Qip-album"
+        );
+        assert_eq!(parse_create_album_response(&[]).unwrap(), "");
+    }
+
+    #[test]
+    fn upload_token_request_matches_go_field_layout() {
+        let parsed = Message::parse(&upload_token_request(1234)).unwrap();
+        assert_eq!(parsed.varint(1), Some(2));
+        assert_eq!(parsed.varint(2), Some(2));
+        assert_eq!(parsed.varint(3), Some(1));
+        assert_eq!(parsed.varint(4), Some(3));
+        assert_eq!(parsed.varint(7), Some(1234));
+    }
+
+    #[test]
+    fn hash_check_request_contains_sha1_in_nested_field_one() {
+        let sha1 = [9_u8; 20];
+        let request = Message::parse(&hash_check_request(&sha1)).unwrap();
+        let outer = request.nested(1).unwrap().unwrap();
+        let hash = outer.nested(1).unwrap().unwrap();
+        assert_eq!(hash.bytes(1), Some(&sha1[..]));
+        assert!(outer.nested(2).unwrap().is_some());
+    }
+
+    #[test]
+    fn commit_request_contains_media_and_device_metadata() {
+        let request = Message::parse(&commit_request(
+            b"finalize",
+            "photo.jpg",
+            &[1, 2, 3],
+            1_700_000_000,
+            DEFAULT_MODEL,
+            3,
+        ))
+        .unwrap();
+        let media = request.nested(1).unwrap().unwrap();
+        assert_eq!(media.bytes(1), Some(&b"finalize"[..]));
+        assert_eq!(media.string(2), Some("photo.jpg"));
+        assert_eq!(media.bytes(3), Some(&[1, 2, 3][..]));
+        let timestamp = media.nested(4).unwrap().unwrap();
+        assert_eq!(timestamp.varint(1), Some(1_700_000_000));
+        assert_eq!(timestamp.varint(2), Some(COMMIT_TIMESTAMP_FIELD as u64));
+        assert_eq!(media.varint(7), Some(3));
+        assert_eq!(media.varint(10), Some(1));
+        let device = request.nested(2).unwrap().unwrap();
+        assert_eq!(device.string(3), Some(DEFAULT_MODEL));
+        assert_eq!(device.string(4), Some(DEFAULT_MAKE));
+        assert_eq!(device.varint(5), Some(ANDROID_API_VERSION as u64));
+        assert_eq!(request.bytes(3), Some(&[1, 3][..]));
+    }
+
+    #[test]
+    fn parses_hash_and_commit_responses() {
+        let mut hash = Builder::new();
+        hash.message(1, |outer| {
+            outer.message(2, |matches| {
+                matches.message(2, |media| {
+                    media.string(1, "media-key");
+                });
+            });
+        });
+        assert_eq!(
+            parse_hash_check_response(&hash.finish()).unwrap(),
+            Some("media-key".into())
+        );
+
+        let mut commit = Builder::new();
+        commit.message(1, |item| {
+            item.message(3, |result| {
+                result.string(1, "committed-key");
+            });
+        });
+        assert_eq!(
+            parse_commit_response(&commit.finish()).unwrap(),
+            "committed-key"
+        );
+    }
 }
