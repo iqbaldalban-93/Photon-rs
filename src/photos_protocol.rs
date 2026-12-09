@@ -386,7 +386,7 @@ pub fn library_state_request() -> Vec<u8> {
     let people_entry = m!(4;people_details,people_related);
     let people = m!(9;b!(2),m!(3;b!(1),b!(2)),people_entry);
     let library = m!(1;entities,ranges,b!(8),people,m!(11;b!(2),b!(3),m!(4;m!(2;v!(1,1),v!(2,2)))),b!(12),m!(14;b!(2),b!(3),m!(4;m!(2;v!(1,1),v!(2,2)))),m!(15;b!(1),b!(4)),m!(17;b!(1),b!(4)),m!(19;b!(2),b!(3),m!(4;m!(2;v!(1,1),v!(2,2)))),m!(21;b!(1)),b!(22),b!(23),b!(24));
-    let media_nested_one = m!(1;);
+    let media_nested_one = m!(1;m!(1;));
     let media_nested_two = m!(2;media_nested_one);
     let media_path = m!(2;media_nested_two,b!(3));
     let media_filter_a = m!(4;m!(1;b!(1)),b!(3));
@@ -497,6 +497,6 @@ pub fn library_state_request() -> Vec<u8> {
         b!(26)
     );
     let top1 = lm(1, vec![features]);
-    let top2 = m!(2;nested_thrice,b!(2));
+    let top2 = m!(2;nested_twice,b!(2));
     [top1, top2].concat()
 }
