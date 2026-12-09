@@ -39,20 +39,14 @@ pub fn capture_datetime(path: &Path) -> Option<DateTime<Local>> {
             continue;
         }
 
-        if let Some(offset_tag) = offset_tag {
-            if let Some(offset_field) = exif.get_field(offset_tag, In::PRIMARY) {
-                if let Some(offset_raw) = ascii_value(&offset_field.value) {
-                    if let Ok(offset_raw) = std::str::from_utf8(offset_raw) {
-                        if let Some(offset) =
-                            parse_utc_offset(offset_raw.trim_end_matches('\0').trim())
-                        {
-                            if let Some(timestamp) = offset.from_local_datetime(&naive).single() {
-                                return Some(timestamp.with_timezone(&Local));
-                            }
-                        }
-                    }
-                }
-            }
+        if let Some(offset_tag) = offset_tag
+            && let Some(offset_field) = exif.get_field(offset_tag, In::PRIMARY)
+            && let Some(offset_raw) = ascii_value(&offset_field.value)
+            && let Ok(offset_raw) = std::str::from_utf8(offset_raw)
+            && let Some(offset) = parse_utc_offset(offset_raw.trim_end_matches('\0').trim())
+            && let Some(timestamp) = offset.from_local_datetime(&naive).single()
+        {
+            return Some(timestamp.with_timezone(&Local));
         }
 
         if let Some(timestamp) = Local.from_local_datetime(&naive).earliest() {
@@ -73,6 +67,11 @@ fn ascii_value(value: &exif::Value) -> Option<&[u8]> {
 fn parse_utc_offset(value: &str) -> Option<FixedOffset> {
     let bytes = value.as_bytes();
     if bytes.len() != 6 || !matches!(bytes[0], b'+' | b'-') || bytes[3] != b':' {
+        return None;
+    }
+    if !bytes[1..3].iter().all(u8::is_ascii_digit)
+        || !bytes[4..6].iter().all(u8::is_ascii_digit)
+    {
         return None;
     }
     let hours = value[1..3].parse::<i32>().ok()?;
