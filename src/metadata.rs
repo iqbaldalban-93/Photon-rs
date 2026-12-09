@@ -1,3 +1,5 @@
+#[cfg(test)]
+use chrono::Datelike;
 use crate::{config::Config, exif, filename};
 use std::path::Path;
 
@@ -20,7 +22,6 @@ pub fn resolve_upload_timestamp(path: &Path, modified_unix: i64, config: &Config
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Datelike;
     use std::io::Write;
 
     #[test]
