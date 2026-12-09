@@ -130,7 +130,9 @@ async fn main() -> Result<()> {
             let account = settings.selected.clone();
             let client = google_photos::GooglePhotosClient::from_config(&settings, "en_US")?;
             let api: Arc<dyn upload::UploadApi> = Arc::new(client);
-            let store = Arc::new(history::HistoryStore::open(&history::default_history_path()?)?);
+            let store = Arc::new(history::HistoryStore::open(
+                &history::default_history_path()?,
+            )?);
             if settings.credentials.len() == 1 && !account.is_empty() {
                 store.import_legacy_uploads(&account)?;
             }
