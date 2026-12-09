@@ -179,7 +179,6 @@ pub fn parse_create_album_response(response: &[u8]) -> Result<String, ProtoError
 mod tests {
     use super::*;
 
-
     #[test]
     fn delete_and_rename_album_requests_match_go_layout() {
         let delete = Message::parse(&delete_album_request("album-key")).unwrap();
