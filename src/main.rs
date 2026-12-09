@@ -3,6 +3,7 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use std::time::UNIX_EPOCH;
 
+pub mod albums;
 pub mod auth;
 mod config;
 mod exif;
