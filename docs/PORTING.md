@@ -9,7 +9,7 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 - [x] Rust configuration model, defaults, validation, TOML persistence, and config-path resolution
 - [x] Import legacy Go YAML `Photon.config` into TOML on first load (source file preserved)
 - [ ] Portable data directory and full Go data-directory migration
-- [ ] SQLite schema and migrations for upload history
+- [x] SQLite upload-history v2 schema, account-scoped lookup/record/count/clear, and legacy single-account Go table import (source table preserved)
 - [ ] File fingerprint cache (path, size, mtime, SHA-1)
 - [x] Filename capture-date parsing (camera timestamps, date-only names, Unix milliseconds)
 - [x] EXIF capture-date extraction from JPEG/TIFF, including timezone offsets
