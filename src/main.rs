@@ -1,11 +1,13 @@
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
+use std::time::UNIX_EPOCH;
 
 mod config;
 mod exif;
 mod filename;
 mod media;
+mod metadata;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -38,6 +40,8 @@ enum Command {
     DateFromFilename { path: PathBuf },
     /// Read an EXIF capture date from a JPEG or TIFF image.
     ExifDate { path: PathBuf },
+    /// Resolve the upload timestamp using configured EXIF/filename preferences.
+    ResolveDate { path: PathBuf },
 }
 
 fn main() -> Result<()> {
@@ -78,6 +82,16 @@ fn main() -> Result<()> {
             Some(timestamp) => println!("{}", timestamp.to_rfc3339()),
             None => anyhow::bail!("no EXIF capture date found in {}", path.display()),
         },
+        Some(Command::ResolveDate { path }) => {
+            let modified = std::fs::metadata(&path)?.modified()?;
+            let modified_unix = modified
+                .duration_since(UNIX_EPOCH)
+                .map(|duration| duration.as_secs() as i64)
+                .unwrap_or(0);
+            let config = config::load(&config::config_path()?)?;
+            let timestamp = metadata::resolve_upload_timestamp(&path, modified_unix, &config);
+            println!("{timestamp}");
+        }
         None => {
             println!("Photon-rs foundation. Run 'photon --help' to see available commands.");
         }
