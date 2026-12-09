@@ -105,8 +105,8 @@ impl Config {
                         .map(|(key, value)| (key.into_owned(), value.into_owned()))
                         .collect();
                 let email = values.get("Email")?;
-                let mut redacted = url::form_urlencoded::Serializer::new(String::new())
-                    .append_pair("Email", email);
+                let mut redacted = url::form_urlencoded::Serializer::new(String::new());
+                redacted.append_pair("Email", email);
                 for key in [
                     "token_binding_alias",
                     "assertion_jwt",
