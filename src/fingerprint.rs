@@ -34,8 +34,7 @@ impl FileFingerprint {
         )
         .context("file modification time is out of range")?;
 
-        let mut canonical_path = fs::canonicalize(path)
-            .unwrap_or_else(|_| path.to_path_buf());
+        let mut canonical_path = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         if cfg!(any(target_os = "windows", target_os = "macos")) {
             canonical_path = PathBuf::from(canonical_path.to_string_lossy().to_lowercase());
         }
@@ -102,8 +101,8 @@ mod tests {
         assert_eq!(
             fingerprint.sha1,
             [
-                0xa9, 0x99, 0x3e, 0x36, 0x47, 0x06, 0x81, 0x6a, 0xba, 0x3e, 0x25, 0x71, 0x78,
-                0x50, 0xc2, 0x6c, 0x9c, 0xd0, 0xd8, 0x9d
+                0xa9, 0x99, 0x3e, 0x36, 0x47, 0x06, 0x81, 0x6a, 0xba, 0x3e, 0x25, 0x71, 0x78, 0x50,
+                0xc2, 0x6c, 0x9c, 0xd0, 0xd8, 0x9d
             ]
         );
         assert_eq!(fingerprint.sha1_base64(), "qZk+NkcGgWq6PiVxeFDCbJzQ2J0=");
