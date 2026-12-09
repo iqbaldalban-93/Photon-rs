@@ -140,6 +140,34 @@ impl GooglePhotosClient {
         Ok(key)
     }
 
+
+    /// Delete an album.
+    pub async fn delete_album(&self, album_key: &str) -> Result<()> {
+        if album_key.trim().is_empty() {
+            bail!("album key cannot be empty");
+        }
+        let body = photos_protocol::delete_album_request(album_key);
+        let _ = self
+            .proto_request(photos_protocol::DELETE_ALBUM_ENDPOINT, body, true)
+            .await?;
+        Ok(())
+    }
+
+    /// Rename an album.
+    pub async fn rename_album(&self, album_key: &str, new_name: &str) -> Result<()> {
+        if album_key.trim().is_empty() {
+            bail!("album key cannot be empty");
+        }
+        if new_name.trim().is_empty() {
+            bail!("album name cannot be empty");
+        }
+        let body = photos_protocol::rename_album_request(album_key, new_name);
+        let _ = self
+            .proto_request(photos_protocol::RENAME_ALBUM_ENDPOINT, body, true)
+            .await?;
+        Ok(())
+    }
+
     /// Add media to an existing album.
     pub async fn add_media_to_album(&self, album_key: &str, media_keys: &[String]) -> Result<()> {
         self.mutate_album_media(album_key, media_keys, false).await
