@@ -21,6 +21,7 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 - [ ] Authentication flows and secure credential storage
 - [ ] Account selection and multiple credentials
 - [ ] API client, proxy support, token refresh, and error classification
+- [x] Minimal Protocol Buffers wire codec for Google Photos API request/response payloads
 - [ ] Resumable upload-token / media transfer / commit pipeline
 - [ ] Duplicate detection by remote hash
 - [ ] Album listing, creation, selection, and 20,000-item splitting
