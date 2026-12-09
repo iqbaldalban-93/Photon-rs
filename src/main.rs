@@ -7,6 +7,7 @@ mod config;
 mod exif;
 mod filename;
 pub mod fingerprint;
+pub mod google_photos;
 pub mod history;
 mod media;
 mod metadata;
