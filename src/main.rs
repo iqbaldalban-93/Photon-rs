@@ -55,7 +55,9 @@ fn main() -> Result<()> {
         Some(Command::ConfigInit) => {
             let path = config::config_path()?;
             let settings = config::load(&path)?;
-            config::save(&path, &settings)?;
+            if !path.exists() {
+                config::save(&path, &settings)?;
+            }
             println!("Configuration ready: {}", path.display());
         }
         Some(Command::ConfigShow) => {
