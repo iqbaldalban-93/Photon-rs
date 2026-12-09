@@ -23,6 +23,8 @@ regex = "1"
 serde_yaml = "0.9"
 kamadak-exif = "0.6"
 rusqlite = { version = "0.32", features = ["bundled"] }
+sha1 = "0.10"
+base64 = "0.22"
 
 [dev-dependencies]
 tempfile = "3"
