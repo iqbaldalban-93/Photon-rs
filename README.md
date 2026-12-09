@@ -42,6 +42,11 @@ cargo run -- resolve-date ./photos/photo.jpg
 cargo run -- history-count
 cargo run -- fingerprint ./photos/photo.jpg
 cargo run -- list-albums
+cargo run -- create-album "Holiday"
+cargo run -- rename-album ALBUM_KEY "New name"
+cargo run -- delete-album ALBUM_KEY
+cargo run -- add-to-album ALBUM_KEY MEDIA_KEY_1 MEDIA_KEY_2
+cargo run -- remove-from-album ALBUM_KEY MEDIA_KEY_1
 cargo run -- upload ./photos --recursive
 cargo run -- upload ./photos --recursive --always-deduplicate
 ```
