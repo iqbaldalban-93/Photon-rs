@@ -93,6 +93,16 @@ pub struct SavedAlbum {
 }
 
 impl Config {
+    /// Return the serialized credential matching the selected account email.
+    pub fn selected_credential(&self) -> Option<&str> {
+        self.credentials.iter().find_map(|credential| {
+            let email = url::form_urlencoded::parse(credential.as_bytes())
+                .find(|(key, _)| key == "Email")
+                .map(|(_, value)| value.into_owned())?;
+            email.eq_ignore_ascii_case(&self.selected).then_some(credential.as_str())
+        })
+    }
+
     /// Clamp persisted concurrency and network-port settings to supported ranges.
     pub fn validate(&mut self) {
         self.upload_threads = self.upload_threads.clamp(1, MAX_UPLOAD_THREADS);
@@ -159,6 +169,22 @@ pub fn save(path: &Path, config: &Config) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selected_credential_matches_email_case_insensitively() {
+        let config = Config {
+            selected: "USER@example.com".into(),
+            credentials: vec![
+                "Email=other%40example.com&Token=one".into(),
+                "Email=user%40example.com&Token=two".into(),
+            ],
+            ..Config::default()
+        };
+        assert_eq!(
+            config.selected_credential(),
+            Some("Email=user%40example.com&Token=two")
+        );
+    }
 
     #[test]
     fn defaults_match_photon_upload_settings() {
