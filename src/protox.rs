@@ -180,8 +180,16 @@ impl Message {
         std::str::from_utf8(self.bytes(number)?).ok()
     }
 
+    /// Parse the first length-delimited occurrence, ignoring occurrences with
+    /// another wire type. This matches the tolerant field scan used by the Go port.
     pub fn nested(&self, number: u32) -> Result<Option<Self>, ProtoError> {
-        self.bytes(number).map(Self::parse).transpose()
+        self.repeated(number)
+            .find_map(|value| match value {
+                Value::Bytes(bytes) => Some(bytes.as_slice()),
+                _ => None,
+            })
+            .map(Self::parse)
+            .transpose()
     }
 
     pub fn repeated(&self, number: u32) -> impl Iterator<Item = &Value> {
@@ -247,6 +255,20 @@ mod tests {
         assert_eq!(
             parsed.nested(1).unwrap().unwrap().bytes(1),
             Some(&[1, 2, 3][..])
+        );
+    }
+
+    #[test]
+    fn nested_skips_same_number_fields_with_non_message_wire_types() {
+        let mut builder = Builder::new();
+        builder.varint(1, 7);
+        builder.message(1, |nested| {
+            nested.string(2, "valid");
+        });
+        let parsed = Message::parse(&builder.finish()).unwrap();
+        assert_eq!(
+            parsed.nested(1).unwrap().unwrap().string(2),
+            Some("valid")
         );
     }
 
