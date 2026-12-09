@@ -111,7 +111,11 @@ impl GoogleAuthTokenSource {
         }
         let mut response = response;
         let mut bytes = Vec::new();
-        while let Some(chunk) = response.chunk().await.context("read Google token response")? {
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .context("read Google token response")?
+        {
             if bytes.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
                 bail!("Google token response exceeded the size limit");
             }
@@ -151,8 +155,10 @@ impl GoogleAuthTokenSource {
 impl AccessTokenProvider for GoogleAuthTokenSource {
     async fn bearer_token(&self) -> Result<String> {
         let mut cache = self.cache.lock().await;
-        let now = SystemTime::now().duration_since(UNIX_EPOCH)
-            .context("system clock predates Unix epoch")?.as_secs();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .context("system clock predates Unix epoch")?
+            .as_secs();
         if cache.value.is_none() || cache.expires_at <= now.saturating_add(EXPIRY_SKEW_SECONDS) {
             *cache = self.refresh().await?;
         }
