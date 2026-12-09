@@ -136,9 +136,10 @@ impl UploadPipeline {
             bail!("file changed while it was being fingerprinted; scan it again");
         }
 
+        let sha1_base64 = fingerprint.sha1_base64();
         let upload_token = tokio::select! {
             _ = cancellation.cancelled() => bail!("upload cancelled"),
-            result = self.api.get_upload_token(&fingerprint.sha1_base64(), fingerprint.size) => result?,
+            result = self.api.get_upload_token(&sha1_base64, fingerprint.size) => result?,
         };
         if upload_token.is_empty() {
             bail!("upload API returned an empty upload token");
