@@ -26,7 +26,8 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 - [x] Minimal Protocol Buffers wire codec for Google Photos API request/response payloads
 - [ ] Resumable upload-token / media transfer / commit pipeline
 - [ ] Duplicate detection by remote hash
-- [ ] Album listing, creation, selection, and 20,000-item splitting
+- [ ] Album listing and selection
+- [x] Album creation, add/remove media requests, and response parsing
 
 ## Upload engine
 
@@ -52,6 +53,7 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 - [x] Unit tests for EXIF metadata, timezone offsets, and upload timestamp fallback
 - [ ] Unit tests for upload history
 - [ ] Mocked HTTP tests for authentication and upload protocol
+- [x] Unit tests for album Protocol Buffers request/response layouts
 - [ ] Integration tests for queue interruption and restart recovery
 - [ ] Cross-platform CI (Linux, Windows, macOS)
 - [ ] Documented migration and backup procedure
