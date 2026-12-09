@@ -34,7 +34,7 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 ## Upload engine
 
 - [ ] Queue batches sequentially
-- [ ] Bounded concurrent workers (1–32)
+- [x] Bounded concurrent workers (1–32)
 - [ ] Adaptive concurrency on retry/success
 - [ ] Progress, speed, ETA, per-file state, and event stream
 - [ ] Pause, resume, cancel, skip, and queued-file removal
