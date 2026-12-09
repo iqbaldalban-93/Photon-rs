@@ -33,6 +33,21 @@ pub struct GooglePhotosClient {
 }
 
 impl GooglePhotosClient {
+    /// Construct a client using the selected account in Photon configuration.
+    pub fn from_config(
+        config: &crate::config::Config,
+        language: impl Into<String>,
+    ) -> Result<Self> {
+        let credential = config
+            .selected_credential()
+            .context("no credential found for the selected Google account")?;
+        let tokens = Arc::new(crate::auth::GoogleAuthTokenSource::new(
+            credential,
+            Some(&config.proxy),
+        )?);
+        Self::new(Some(&config.proxy), tokens, language)
+    }
+
     pub fn new(
         proxy: Option<&str>,
         tokens: Arc<dyn AccessTokenProvider>,
