@@ -79,6 +79,7 @@ impl UploadPipeline {
             0,
         );
         let fingerprint = FileFingerprint::calculate(path)?;
+        let file_size = u64::try_from(fingerprint.size).context("negative file size")?;
         let canonical_path = fingerprint.canonical_path.to_string_lossy().into_owned();
         let should_deduplicate = always_deduplicate || !config.force_upload;
 
@@ -88,22 +89,22 @@ impl UploadPipeline {
                 &canonical_path,
                 fingerprint.size,
                 fingerprint.mtime,
-            )? {
-                if !record.media_key.is_empty() && !config.delete_from_host {
-                    emit(
-                        &progress,
-                        "completed",
-                        "Already in upload history",
-                        0,
-                        fingerprint.size as u64,
-                        0,
-                    );
-                    return Ok(UploadOutcome {
-                        media_key: record.media_key,
-                        already_in_library: true,
-                        uploaded: false,
-                    });
-                }
+            )? && !record.media_key.is_empty()
+                && !config.delete_from_host
+            {
+                emit(
+                    &progress,
+                    "completed",
+                    "Already in upload history",
+                    0,
+                    file_size,
+                    0,
+                );
+                return Ok(UploadOutcome {
+                    media_key: record.media_key,
+                    already_in_library: true,
+                    uploaded: false,
+                });
             }
 
             ensure_not_cancelled(cancellation)?;
@@ -112,7 +113,7 @@ impl UploadPipeline {
                 "checking",
                 "Checking Google Photos for an existing copy",
                 0,
-                fingerprint.size as u64,
+                file_size,
                 0,
             );
             let remote = tokio::select! {
@@ -204,10 +205,13 @@ impl UploadPipeline {
         media_key: &str,
         fresh: bool,
     ) -> Result<()> {
-        let uploaded_at = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .context("system clock predates Unix epoch")?
-            .as_secs() as i64;
+        let uploaded_at = i64::try_from(
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .context("system clock predates Unix epoch")?
+                .as_secs(),
+        )
+        .context("upload timestamp is out of range")?;
         self.history.record(
             &UploadRecord {
                 account: account.to_owned(),
