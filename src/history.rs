@@ -103,7 +103,7 @@ impl HistoryStore {
                     record.sha1,
                     record.media_key,
                     record.uploaded_at,
-                    i64::from(fresh),
+                    if fresh { 1_i64 } else { 0_i64 },
                 ],
             )
             .context("failed to record upload history")?;
