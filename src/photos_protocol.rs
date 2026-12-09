@@ -365,7 +365,7 @@ macro_rules! v {
         lv($f, $v)
     };
 }
-macro_rules! m { ($f:expr; $($x:expr),* $(,)?) => { lm($f, vec![$($x),*]) }; }
+macro_rules! m { ($f:expr; $($x:tt),* $(,)?) => { lm($f, vec![$($x),*]) }; }
 macro_rules! cat { ($($x:expr),* $(,)?) => { vec![$($x),*].into_iter().flatten().collect::<Vec<u8>>() }; }
 
 /// Port of backend.buildLibraryStateRequest from the original Go application.
