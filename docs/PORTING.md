@@ -27,7 +27,8 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 - [ ] Resumable upload-token / media transfer / commit pipeline
 - [ ] Duplicate detection by remote hash
 - [ ] Album listing and selection
-- [x] Album creation, add/remove media requests, and response parsing
+- [x] Album creation, add/remove/rename/delete requests, and response parsing
+- [x] Album batching planner (500 items/request, 20,000 items/album) with split-name behavior
 
 ## Upload engine
 
