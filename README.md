@@ -40,6 +40,7 @@ cargo run -- date-from-filename ./photos/IMG_20240102_030405.jpg
 cargo run -- exif-date ./photos/photo.jpg
 cargo run -- resolve-date ./photos/photo.jpg
 cargo run -- history-count
+cargo run -- fingerprint ./photos/photo.jpg
 ```
 
 ## Supported media extensions
