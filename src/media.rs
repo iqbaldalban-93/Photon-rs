@@ -39,7 +39,7 @@ fn matches_ambiguous_video_extension(path: &Path) -> bool {
     match ext.as_str() {
         "ts" => {
             let Some(bytes) = read_header(path) else {
-                return true;
+                return false;
             };
             (!bytes.is_empty() && bytes[0] == 0x47 && (bytes.len() < 189 || bytes[188] == 0x47))
                 || (bytes.len() >= 197 && bytes[4] == 0x47 && bytes[196] == 0x47)
