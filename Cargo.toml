@@ -26,7 +26,8 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 sha1 = "0.10"
 base64 = "0.22"
 async-trait = "0.1"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs", "io-util"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs", "io-util", "sync"] }
+url = "2"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "stream"] }
 tokio-util = { version = "0.7", features = ["rt", "io"] }
 
