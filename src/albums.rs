@@ -84,6 +84,7 @@ pub fn parse_library_state_albums(data: &[u8]) -> Result<Vec<AlbumInfo>, ProtoEr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::protox::Builder;
 
     #[test]
     fn parses_album_metadata_from_library_state() {
