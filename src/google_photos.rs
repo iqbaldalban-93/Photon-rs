@@ -125,13 +125,14 @@ impl GooglePhotosClient {
     }
 }
 
-
 impl GooglePhotosClient {
     /// Create an album and optionally attach its first batch of media.
     pub async fn create_album(&self, name: &str, media_keys: &[String]) -> Result<String> {
         let timestamp = chrono::Utc::now().timestamp();
         let body = photos_protocol::create_album_request(name, media_keys, timestamp);
-        let response = self.proto_request(photos_protocol::CREATE_ALBUM_ENDPOINT, body, true).await?;
+        let response = self
+            .proto_request(photos_protocol::CREATE_ALBUM_ENDPOINT, body, true)
+            .await?;
         let key = photos_protocol::parse_create_album_response(&response)?;
         if key.is_empty() {
             bail!("Google Photos did not return an album key");
@@ -158,7 +159,9 @@ impl GooglePhotosClient {
         }
         let timestamp = chrono::Utc::now().timestamp();
         let body = photos_protocol::album_media_request(album_key, media_keys, timestamp, remove);
-        let _ = self.proto_request(photos_protocol::ADD_MEDIA_TO_ALBUM_ENDPOINT, body, true).await?;
+        let _ = self
+            .proto_request(photos_protocol::ADD_MEDIA_TO_ALBUM_ENDPOINT, body, true)
+            .await?;
         Ok(())
     }
 }
