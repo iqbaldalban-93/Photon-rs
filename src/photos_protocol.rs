@@ -179,6 +179,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn library_state_request_has_expected_top_level_declarations() {
+        let request = library_state_request();
+        let parsed = Message::parse(&request).unwrap();
+        let state = parsed.nested(1).unwrap().unwrap();
+        assert!(state.nested(1).unwrap().is_some());
+        assert!(state.nested(2).unwrap().is_some());
+        assert!(state.nested(3).unwrap().is_some());
+        assert_eq!(state.varint(7), Some(2));
+        assert_eq!(state.repeated(11).count(), 3);
+        let continuation = parsed.nested(2).unwrap().unwrap();
+        assert!(continuation.nested(1).unwrap().is_some());
+    }
+
+    #[test]
     fn delete_and_rename_album_requests_match_go_layout() {
         let delete = Message::parse(&delete_album_request("album-key")).unwrap();
         assert_eq!(delete.string(1), Some("album-key"));
@@ -403,8 +417,18 @@ pub fn library_state_request() -> Vec<u8> {
     );
     let library_extension = b!(169945741, &library_extension);
     let printing_flags = cat!(
-        v!(4,2),v!(4,1),v!(4,6),v!(4,8),v!(4,10),v!(4,15),
-        v!(4,18),v!(4,13),v!(4,17),v!(4,19),v!(4,14),v!(4,20)
+        v!(4, 2),
+        v!(4, 1),
+        v!(4, 6),
+        v!(4, 8),
+        v!(4, 10),
+        v!(4, 15),
+        v!(4, 18),
+        v!(4, 13),
+        v!(4, 17),
+        v!(4, 19),
+        v!(4, 14),
+        v!(4, 20)
     );
     let printing_payload = m!(1;
         printing_flags,v!(5,6),v!(6,2),v!(7,1),v!(8,2),
