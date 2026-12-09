@@ -54,7 +54,9 @@ pub fn plan_album_batches(media_count: usize, base_name: &str) -> Vec<AlbumBatch
 
 /// Parse album metadata from the Google Photos library-state response.
 pub fn parse_library_state_albums(data: &[u8]) -> Result<Vec<AlbumInfo>, ProtoError> {
-    let state = Message::parse(data)?.nested(1)?.ok_or(ProtoError::Truncated)?;
+    let state = Message::parse(data)?
+        .nested(1)?
+        .ok_or(ProtoError::Truncated)?;
     let mut albums = Vec::new();
     for value in state.repeated(3) {
         let Value::Bytes(entry_bytes) = value else {
