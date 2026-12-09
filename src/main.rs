@@ -6,6 +6,7 @@ use std::time::UNIX_EPOCH;
 mod config;
 mod exif;
 mod filename;
+pub mod fingerprint;
 pub mod history;
 mod media;
 mod metadata;
@@ -45,6 +46,8 @@ enum Command {
     ResolveDate { path: PathBuf },
     /// Print the number of upload-history records stored locally.
     HistoryCount,
+    /// Calculate a file's SHA-1 fingerprint and upload hash.
+    Fingerprint { path: PathBuf },
 }
 
 fn main() -> Result<()> {
@@ -102,6 +105,13 @@ fn main() -> Result<()> {
                 store.import_legacy_uploads(&settings.selected)?;
             }
             println!("{}", store.count()?);
+        }
+        Some(Command::Fingerprint { path }) => {
+            let fingerprint = fingerprint::FileFingerprint::calculate(&path)?;
+            println!("path={}", fingerprint.canonical_path.display());
+            println!("size={}", fingerprint.size);
+            println!("mtime={}", fingerprint.mtime);
+            println!("sha1={}", fingerprint.sha1_base64());
         }
         None => {
             println!("Photon-rs foundation. Run 'photon --help' to see available commands.");
