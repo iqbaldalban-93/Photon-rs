@@ -62,18 +62,31 @@ pub fn commit_request(
 
 pub fn parse_hash_check_response(response: &[u8]) -> Result<Option<String>, ProtoError> {
     let message = Message::parse(response)?;
-    let Some(outer) = message.nested(1)? else { return Ok(None) };
-    let Some(matches) = outer.nested(2)? else { return Ok(None) };
-    let Some(media) = matches.nested(2)? else { return Ok(None) };
-    Ok(media.string(1).filter(|key| !key.is_empty()).map(str::to_owned))
+    let Some(outer) = message.nested(1)? else {
+        return Ok(None);
+    };
+    let Some(matches) = outer.nested(2)? else {
+        return Ok(None);
+    };
+    let Some(media) = matches.nested(2)? else {
+        return Ok(None);
+    };
+    Ok(media
+        .string(1)
+        .filter(|key| !key.is_empty())
+        .map(str::to_owned))
 }
 
 pub fn parse_commit_response(response: &[u8]) -> Result<String, ProtoError> {
     let message = Message::parse(response)?;
     for item in message.repeated(1) {
-        let Value::Bytes(item_bytes) = item else { continue };
+        let Value::Bytes(item_bytes) = item else {
+            continue;
+        };
         let item = Message::parse(item_bytes)?;
-        let Some(result) = item.nested(3)? else { continue };
+        let Some(result) = item.nested(3)? else {
+            continue;
+        };
         if let Some(key) = result.string(1).filter(|key| !key.is_empty()) {
             return Ok(key.to_owned());
         }
@@ -108,8 +121,14 @@ mod tests {
     #[test]
     fn commit_request_contains_media_and_device_metadata() {
         let request = Message::parse(&commit_request(
-            b"finalize", "photo.jpg", &[1, 2, 3], 1_700_000_000, DEFAULT_MODEL, 3,
-        )).unwrap();
+            b"finalize",
+            "photo.jpg",
+            &[1, 2, 3],
+            1_700_000_000,
+            DEFAULT_MODEL,
+            3,
+        ))
+        .unwrap();
         let media = request.nested(1).unwrap().unwrap();
         assert_eq!(media.bytes(1), Some(&b"finalize"[..]));
         assert_eq!(media.string(2), Some("photo.jpg"));
@@ -131,15 +150,25 @@ mod tests {
         let mut hash = Builder::new();
         hash.message(1, |outer| {
             outer.message(2, |matches| {
-                matches.message(2, |media| { media.string(1, "media-key"); });
+                matches.message(2, |media| {
+                    media.string(1, "media-key");
+                });
             });
         });
-        assert_eq!(parse_hash_check_response(&hash.finish()).unwrap(), Some("media-key".into()));
+        assert_eq!(
+            parse_hash_check_response(&hash.finish()).unwrap(),
+            Some("media-key".into())
+        );
 
         let mut commit = Builder::new();
         commit.message(1, |item| {
-            item.message(3, |result| { result.string(1, "committed-key"); });
+            item.message(3, |result| {
+                result.string(1, "committed-key");
+            });
         });
-        assert_eq!(parse_commit_response(&commit.finish()).unwrap(), "committed-key");
+        assert_eq!(
+            parse_commit_response(&commit.finish()).unwrap(),
+            "committed-key"
+        );
     }
 }
