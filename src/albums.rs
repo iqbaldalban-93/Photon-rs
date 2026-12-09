@@ -63,7 +63,15 @@ pub fn parse_library_state_albums(data: &[u8]) -> Result<Vec<AlbumInfo>, ProtoEr
             continue;
         };
         let entry = Message::parse(entry_bytes)?;
-        let key = entry.string(1).unwrap_or_default().to_owned();
+        // Match the Go parser's last-value-wins behavior for duplicate scalar fields.
+        let key = entry
+            .repeated(1)
+            .filter_map(|value| match value {
+                Value::Bytes(bytes) => Some(String::from_utf8_lossy(bytes).into_owned()),
+                _ => None,
+            })
+            .last()
+            .unwrap_or_default();
         if key.is_empty() {
             continue;
         }
@@ -72,9 +80,21 @@ pub fn parse_library_state_albums(data: &[u8]) -> Result<Vec<AlbumInfo>, ProtoEr
             name: String::new(),
             item_count: 0,
         };
-        if let Some(metadata) = entry.nested(2)? {
-            info.name = metadata.string(5).unwrap_or_default().to_owned();
-            info.item_count = metadata.varint(7).unwrap_or_default() as i64;
+        for value in entry.repeated(2) {
+            let Value::Bytes(metadata_bytes) = value else {
+                continue;
+            };
+            let metadata = Message::parse(metadata_bytes)?;
+            for value in metadata.repeated(5) {
+                if let Value::Bytes(name) = value {
+                    info.name = String::from_utf8_lossy(name).into_owned();
+                }
+            }
+            for value in metadata.repeated(7) {
+                if let Value::Varint(count) = value {
+                    info.item_count = *count as i64;
+                }
+            }
         }
         albums.push(info);
     }
@@ -118,6 +138,31 @@ mod tests {
                     item_count: 0,
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn duplicate_scalar_fields_use_the_last_value_like_go_parser() {
+        let mut response = Builder::new();
+        response.message(1, |state| {
+            state.message(3, |album| {
+                album.string(1, "old-key");
+                album.string(1, "new-key");
+                album.message(2, |metadata| {
+                    metadata.string(5, "Old name");
+                    metadata.string(5, "New name");
+                    metadata.int(7, 2);
+                    metadata.int(7, 9);
+                });
+            });
+        });
+        assert_eq!(
+            parse_library_state_albums(&response.finish()).unwrap(),
+            vec![AlbumInfo {
+                key: "new-key".into(),
+                name: "New name".into(),
+                item_count: 9,
+            }]
         );
     }
 
