@@ -21,31 +21,36 @@ pub struct HistoryStore {
 
 impl HistoryStore {
     pub fn open(path: &Path) -> Result<Self> {
-        if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
-            fs::create_dir_all(parent)
-                .with_context(|| format!("failed to create history directory {}", parent.display()))?;
+        if let Some(parent) = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+        {
+            fs::create_dir_all(parent).with_context(|| {
+                format!("failed to create history directory {}", parent.display())
+            })?;
         }
         let connection = Connection::open(path)
             .with_context(|| format!("failed to open upload history {}", path.display()))?;
-        connection.execute_batch(
-            "PRAGMA journal_mode=WAL;
-             PRAGMA synchronous=NORMAL;
-             PRAGMA busy_timeout=5000;
-             CREATE TABLE IF NOT EXISTS uploads_v2 (
-                 account TEXT NOT NULL,
-                 path TEXT NOT NULL,
-                 size INTEGER NOT NULL,
-                 mtime INTEGER NOT NULL,
-                 sha1 BLOB NOT NULL,
-                 media_key TEXT NOT NULL,
-                 uploaded_at INTEGER NOT NULL,
-                 fresh INTEGER NOT NULL DEFAULT 1,
-                 PRIMARY KEY (account, path, size, mtime)
-             );
-             CREATE INDEX IF NOT EXISTS idx_uploads_v2_uploaded_at
-                 ON uploads_v2(uploaded_at);",
-        )
-        .context("failed to initialize upload history schema")?;
+        connection
+            .execute_batch(
+                "PRAGMA journal_mode=WAL;
+                 PRAGMA synchronous=NORMAL;
+                 PRAGMA busy_timeout=5000;
+                 CREATE TABLE IF NOT EXISTS uploads_v2 (
+                     account TEXT NOT NULL,
+                     path TEXT NOT NULL,
+                     size INTEGER NOT NULL,
+                     mtime INTEGER NOT NULL,
+                     sha1 BLOB NOT NULL,
+                     media_key TEXT NOT NULL,
+                     uploaded_at INTEGER NOT NULL,
+                     fresh INTEGER NOT NULL DEFAULT 1,
+                     PRIMARY KEY (account, path, size, mtime)
+                 );
+                 CREATE INDEX IF NOT EXISTS idx_uploads_v2_uploaded_at
+                     ON uploads_v2(uploaded_at);",
+            )
+            .context("failed to initialize upload history schema")?;
 
         Ok(Self {
             connection: Mutex::new(connection),
@@ -59,7 +64,10 @@ impl HistoryStore {
         size: i64,
         mtime: i64,
     ) -> Result<Option<UploadRecord>> {
-        let connection = self.connection.lock().map_err(|_| anyhow::anyhow!("history lock poisoned"))?;
+        let connection = self
+            .connection
+            .lock()
+            .map_err(|_| anyhow::anyhow!("history lock poisoned"))?;
         connection
             .query_row(
                 "SELECT account, path, size, mtime, sha1, media_key, uploaded_at
@@ -85,8 +93,15 @@ impl HistoryStore {
     /// Record a completed upload. A fresh upload replaces the matching record;
     /// importing a known remote item never overwrites a newer record.
     pub fn record(&self, record: &UploadRecord, fresh: bool) -> Result<()> {
-        let connection = self.connection.lock().map_err(|_| anyhow::anyhow!("history lock poisoned"))?;
-        let verb = if fresh { "INSERT OR REPLACE" } else { "INSERT OR IGNORE" };
+        let connection = self
+            .connection
+            .lock()
+            .map_err(|_| anyhow::anyhow!("history lock poisoned"))?;
+        let verb = if fresh {
+            "INSERT OR REPLACE"
+        } else {
+            "INSERT OR IGNORE"
+        };
         let sql = format!(
             "{verb} INTO uploads_v2
              (account, path, size, mtime, sha1, media_key, uploaded_at, fresh)
@@ -116,7 +131,10 @@ impl HistoryStore {
         if account.trim().is_empty() {
             return Ok(0);
         }
-        let connection = self.connection.lock().map_err(|_| anyhow::anyhow!("history lock poisoned"))?;
+        let connection = self
+            .connection
+            .lock()
+            .map_err(|_| anyhow::anyhow!("history lock poisoned"))?;
         let exists: bool = connection.query_row(
             "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'uploads')",
             [],
@@ -135,14 +153,20 @@ impl HistoryStore {
     }
 
     pub fn count(&self) -> Result<i64> {
-        let connection = self.connection.lock().map_err(|_| anyhow::anyhow!("history lock poisoned"))?;
+        let connection = self
+            .connection
+            .lock()
+            .map_err(|_| anyhow::anyhow!("history lock poisoned"))?;
         connection
             .query_row("SELECT COUNT(*) FROM uploads_v2", [], |row| row.get(0))
             .context("failed to count upload history")
     }
 
     pub fn clear(&self) -> Result<()> {
-        let connection = self.connection.lock().map_err(|_| anyhow::anyhow!("history lock poisoned"))?;
+        let connection = self
+            .connection
+            .lock()
+            .map_err(|_| anyhow::anyhow!("history lock poisoned"))?;
         connection
             .execute("DELETE FROM uploads_v2", [])
             .context("failed to clear upload history")?;
@@ -229,24 +253,32 @@ mod tests {
         let path = dir.path().join("history.db");
         {
             let legacy = Connection::open(&path).unwrap();
-            legacy.execute_batch(
-                "CREATE TABLE uploads (
-                    path TEXT NOT NULL,
-                    size INTEGER NOT NULL,
-                    mtime INTEGER NOT NULL,
-                    sha1 BLOB NOT NULL,
-                    media_key TEXT NOT NULL,
-                    uploaded_at INTEGER NOT NULL
-                );
-                INSERT INTO uploads VALUES (
-                    '/photos/one.jpg', 1024, 1700000000, X'01020304',
-                    'media-key', 1700000100
-                );",
-            ).unwrap();
+            legacy
+                .execute_batch(
+                    "CREATE TABLE uploads (
+                        path TEXT NOT NULL,
+                        size INTEGER NOT NULL,
+                        mtime INTEGER NOT NULL,
+                        sha1 BLOB NOT NULL,
+                        media_key TEXT NOT NULL,
+                        uploaded_at INTEGER NOT NULL
+                    );
+                    INSERT INTO uploads VALUES (
+                        '/photos/one.jpg', 1024, 1700000000, X'01020304',
+                        'media-key', 1700000100
+                    );",
+                )
+                .unwrap();
         }
         let store = HistoryStore::open(&path).unwrap();
-        assert_eq!(store.import_legacy_uploads("one@example.com").unwrap(), 1);
-        assert_eq!(store.import_legacy_uploads("one@example.com").unwrap(), 0);
+        assert_eq!(
+            store.import_legacy_uploads("one@example.com").unwrap(),
+            1
+        );
+        assert_eq!(
+            store.import_legacy_uploads("one@example.com").unwrap(),
+            0
+        );
         let imported = store
             .lookup("one@example.com", "/photos/one.jpg", 1024, 1_700_000_000)
             .unwrap()
@@ -255,11 +287,13 @@ mod tests {
         assert_eq!(store.count().unwrap(), 1);
 
         let connection = Connection::open(&path).unwrap();
-        let legacy_exists: bool = connection.query_row(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'uploads')",
-            [],
-            |row| row.get(0),
-        ).unwrap();
+        let legacy_exists: bool = connection
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'uploads')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
         assert!(legacy_exists);
     }
 
@@ -267,7 +301,9 @@ mod tests {
     fn clear_removes_all_upload_records() {
         let dir = tempfile::tempdir().unwrap();
         let store = HistoryStore::open(&dir.path().join("history.db")).unwrap();
-        store.record(&record("one@example.com", 1_700_000_100), true).unwrap();
+        store
+            .record(&record("one@example.com", 1_700_000_100), true)
+            .unwrap();
         store.clear().unwrap();
         assert_eq!(store.count().unwrap(), 0);
     }
