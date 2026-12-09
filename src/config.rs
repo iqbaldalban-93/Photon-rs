@@ -99,7 +99,9 @@ impl Config {
             let email = url::form_urlencoded::parse(credential.as_bytes())
                 .find(|(key, _)| key == "Email")
                 .map(|(_, value)| value.into_owned())?;
-            email.eq_ignore_ascii_case(&self.selected).then_some(credential.as_str())
+            email
+                .eq_ignore_ascii_case(&self.selected)
+                .then_some(credential.as_str())
         })
     }
 
