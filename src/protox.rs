@@ -197,7 +197,7 @@ impl Message {
     }
 }
 
-fn encode_varint(out: &mut Vec<u8>, mut value: u64) {
+pub(crate) fn encode_varint(out: &mut Vec<u8>, mut value: u64) {
     while value >= 0x80 {
         out.push((value as u8) | 0x80);
         value >>= 7;
