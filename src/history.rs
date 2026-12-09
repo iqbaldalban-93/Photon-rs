@@ -271,14 +271,8 @@ mod tests {
                 .unwrap();
         }
         let store = HistoryStore::open(&path).unwrap();
-        assert_eq!(
-            store.import_legacy_uploads("one@example.com").unwrap(),
-            1
-        );
-        assert_eq!(
-            store.import_legacy_uploads("one@example.com").unwrap(),
-            0
-        );
+        assert_eq!(store.import_legacy_uploads("one@example.com").unwrap(), 1);
+        assert_eq!(store.import_legacy_uploads("one@example.com").unwrap(), 0);
         let imported = store
             .lookup("one@example.com", "/photos/one.jpg", 1024, 1_700_000_000)
             .unwrap()
