@@ -140,7 +140,6 @@ impl GooglePhotosClient {
         Ok(key)
     }
 
-
     /// Delete an album.
     pub async fn delete_album(&self, album_key: &str) -> Result<()> {
         if album_key.trim().is_empty() {
