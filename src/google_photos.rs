@@ -126,6 +126,18 @@ impl GooglePhotosClient {
 }
 
 impl GooglePhotosClient {
+    /// Retrieve album metadata from the authenticated Google Photos library.
+    pub async fn list_albums(&self) -> Result<Vec<crate::albums::AlbumInfo>> {
+        let response = self
+            .proto_request(
+                photos_protocol::LIBRARY_STATE_ENDPOINT,
+                photos_protocol::library_state_request(),
+                true,
+            )
+            .await?;
+        Ok(crate::albums::parse_library_state_albums(&response)?)
+    }
+
     /// Create an album and optionally attach its first batch of media.
     pub async fn create_album(&self, name: &str, media_keys: &[String]) -> Result<String> {
         let timestamp = chrono::Utc::now().timestamp();
