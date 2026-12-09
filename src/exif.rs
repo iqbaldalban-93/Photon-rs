@@ -43,7 +43,9 @@ pub fn capture_datetime(path: &Path) -> Option<DateTime<Local>> {
             if let Some(offset_field) = exif.get_field(offset_tag, In::PRIMARY) {
                 if let Some(offset_raw) = offset_field.value.get_ascii(0) {
                     if let Ok(offset_raw) = std::str::from_utf8(offset_raw) {
-                        if let Some(offset) =\n                            parse_utc_offset(offset_raw.trim_end_matches('\0').trim())\n                        {
+                        if let Some(offset) =
+                            parse_utc_offset(offset_raw.trim_end_matches('\0').trim())
+                        {
                             if let Some(timestamp) = offset.from_local_datetime(&naive).single() {
                                 return Some(timestamp.with_timezone(&Local));
                             }
@@ -77,7 +79,6 @@ fn parse_utc_offset(value: &str) -> Option<FixedOffset> {
     }
     FixedOffset::east_opt(seconds)
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -117,8 +118,14 @@ mod tests {
 
     #[test]
     fn parses_valid_timezone_offsets() {
-        assert_eq!(parse_utc_offset("+07:00").unwrap().local_minus_utc(), 25_200);
-        assert_eq!(parse_utc_offset("-05:30").unwrap().local_minus_utc(), -19_800);
+        assert_eq!(
+            parse_utc_offset("+07:00").unwrap().local_minus_utc(),
+            25_200
+        );
+        assert_eq!(
+            parse_utc_offset("-05:30").unwrap().local_minus_utc(),
+            -19_800
+        );
         assert!(parse_utc_offset("+15:00").is_none());
         assert!(parse_utc_offset("UTC").is_none());
     }
