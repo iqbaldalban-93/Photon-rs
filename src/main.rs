@@ -72,7 +72,32 @@ enum Command {
 }
 
 #[tokio::main]
-async fn main() -> Result<()> {
+async fn spawn_upload_task(
+    tasks: &mut tokio::task::JoinSet<(PathBuf, Result<upload::UploadOutcome>)>,
+    pipeline: Arc<upload::UploadPipeline>,
+    file: PathBuf,
+    account: String,
+    config: config::Config,
+    always_deduplicate: bool,
+    cancellation: CancellationToken,
+    progress: Option<upload::ProgressCallback>,
+) {
+    tasks.spawn(async move {
+        let result = pipeline
+            .upload(
+                &file,
+                &account,
+                &config,
+                always_deduplicate,
+                &cancellation,
+                progress,
+            )
+            .await;
+        (file, result)
+    });
+}
+
+fn main() -> Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
@@ -136,43 +161,73 @@ async fn main() -> Result<()> {
             if settings.credentials.len() == 1 && !account.is_empty() {
                 store.import_legacy_uploads(&account)?;
             }
-            let pipeline = upload::UploadPipeline::new(api, store);
+            let pipeline = Arc::new(upload::UploadPipeline::new(api, store));
             let files = media::discover(&path, recursive || settings.recursive)?;
             println!("Found {} supported media file(s).", files.len());
             let cancellation = CancellationToken::new();
             let signal_cancellation = cancellation.clone();
             let signal_task = tokio::spawn(async move {
                 if tokio::signal::ctrl_c().await.is_ok() {
-                    eprintln!("Cancellation requested; stopping after the current operation.");
+                    eprintln!("Cancellation requested; stopping after active uploads.");
                     signal_cancellation.cancel();
                 }
             });
             let progress: upload::ProgressCallback = Arc::new(|event| {
                 eprintln!("[{}] {}", event.phase, event.message);
             });
+            let mut pending = files.into_iter();
+            let mut tasks = tokio::task::JoinSet::new();
+            let workers = usize::from(settings.upload_threads).clamp(1, 32);
+            for _ in 0..workers {
+                if let Some(file) = pending.next() {
+                    spawn_upload_task(
+                        &mut tasks, pipeline.clone(), file, account.clone(), settings.clone(),
+                        always_deduplicate, cancellation.clone(), Some(progress.clone()),
+                    );
+                }
+            }
             let mut uploaded = 0usize;
             let mut duplicates = 0usize;
-            for file in files {
-                println!("Processing {}", file.display());
-                let outcome = pipeline
-                    .upload(
-                        &file,
-                        &account,
-                        &settings,
-                        always_deduplicate,
-                        &cancellation,
-                        Some(progress.clone()),
-                    )
-                    .await?;
-                if outcome.uploaded {
-                    uploaded += 1;
-                } else if outcome.already_in_library {
-                    duplicates += 1;
+            let mut failures = Vec::new();
+            while let Some(joined) = tasks.join_next().await {
+                match joined {
+                    Ok((file, Ok(outcome))) => {
+                        if outcome.uploaded {
+                            uploaded += 1;
+                        } else if outcome.already_in_library {
+                            duplicates += 1;
+                        }
+                        println!("Completed {} ({})", file.display(), outcome.media_key);
+                    }
+                    Ok((file, Err(error))) => {
+                        if cancellation.is_cancelled() {
+                            eprintln!("Cancelled {}: {error}", file.display());
+                        } else {
+                            failures.push(format!("{}: {error:#}", file.display()));
+                        }
+                    }
+                    Err(error) => failures.push(format!("upload worker failed: {error}")),
                 }
-                println!("Media key: {}", outcome.media_key);
+                if !cancellation.is_cancelled() {
+                    if let Some(file) = pending.next() {
+                        spawn_upload_task(
+                            &mut tasks, pipeline.clone(), file, account.clone(), settings.clone(),
+                            always_deduplicate, cancellation.clone(), Some(progress.clone()),
+                        );
+                    }
+                }
             }
+            let skipped = pending.count();
             signal_task.abort();
-            println!("Complete: {uploaded} uploaded, {duplicates} already in library.");
+            println!(
+                "Complete: {uploaded} uploaded, {duplicates} already in library, {skipped} not started."
+            );
+            if !failures.is_empty() {
+                anyhow::bail!("{} upload(s) failed:\n{}", failures.len(), failures.join("\n"));
+            }
+            if cancellation.is_cancelled() {
+                anyhow::bail!("upload cancelled");
+            }
         }
         Some(Command::ListAlbums) => {
             let settings = config::load(&config::config_path()?)?;
