@@ -71,8 +71,7 @@ enum Command {
     Fingerprint { path: PathBuf },
 }
 
-#[tokio::main]
-async fn spawn_upload_task(
+fn spawn_upload_task(
     tasks: &mut tokio::task::JoinSet<(PathBuf, Result<upload::UploadOutcome>)>,
     pipeline: Arc<upload::UploadPipeline>,
     file: PathBuf,
@@ -97,7 +96,8 @@ async fn spawn_upload_task(
     });
 }
 
-fn main() -> Result<()> {
+#[tokio::main]
+async fn main() -> Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
