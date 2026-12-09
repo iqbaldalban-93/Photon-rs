@@ -365,7 +365,7 @@ macro_rules! v {
         lv($f, $v)
     };
 }
-macro_rules! m { ($f:expr; $($x:tt),* $(,)?) => { lm($f, vec![$($x),*]) }; }
+macro_rules! m { ($f:expr; $($x:expr),* $(,)?) => { lm($f, vec![$($x),*]) }; }
 macro_rules! cat { ($($x:expr),* $(,)?) => { vec![$($x),*].into_iter().flatten().collect::<Vec<u8>>() }; }
 
 /// Port of backend.buildLibraryStateRequest from the original Go application.
@@ -386,10 +386,19 @@ pub fn library_state_request() -> Vec<u8> {
     let people_entry = m!(4;people_details,people_related);
     let people = m!(9;b!(2),m!(3;b!(1),b!(2)),people_entry);
     let library = m!(1;entities,ranges,b!(8),people,m!(11;b!(2),b!(3),m!(4;m!(2;v!(1,1),v!(2,2)))),b!(12),m!(14;b!(2),b!(3),m!(4;m!(2;v!(1,1),v!(2,2)))),m!(15;b!(1),b!(4)),m!(17;b!(1),b!(4)),m!(19;b!(2),b!(3),m!(4;m!(2;v!(1,1),v!(2,2)))),m!(21;b!(1)),b!(22),b!(23),b!(24));
+    let media_nested_one = m!(1;);
+    let media_nested_two = m!(2;media_nested_one);
+    let media_path = m!(2;media_nested_two,b!(3));
+    let media_filter_a = m!(4;m!(1;b!(1)),b!(3));
+    let media_filter_b = m!(5;m!(1;b!(1)),b!(3));
+    let media_filters = m!(3;media_filter_a,media_filter_b);
+    let media_inner = m!(1;b!(1),media_path,media_filters);
+    let media_outer = m!(1;media_inner,b!(2));
+    let media_declaration = m!(14;media_outer);
     let media = m!(2;
         m!(1;b!(2),b!(3),b!(4),b!(5),m!(6;b!(1),b!(2),b!(3),b!(4),b!(5),b!(7)),b!(7),b!(8),b!(10),b!(12),m!(13;b!(2),b!(3)),m!(15;b!(1)),b!(18)),
         m!(4;b!(1)),b!(9),m!(11;m!(1;b!(1),b!(4),b!(5),b!(6),b!(9))),
-        m!(14;m!(1;m!(1;b!(1),m!(2;m!(2;m!(1;m!(1))),b!(3)),m!(3;m!(4;m!(1;b!(1)),b!(3)),m!(5;m!(1;b!(1)),b!(3)))),b!(2))),
+        media_declaration,
         b!(17),m!(18;b!(1),m!(2;b!(1))),m!(20;m!(2;b!(1),b!(2))),b!(22),b!(23),b!(24));
     let album = m!(3;b!(2),
         m!(3;b!(2),b!(3),b!(7),b!(8),m!(14;b!(1)),b!(16),m!(17;b!(2)),b!(18),b!(19),b!(20),b!(21),b!(22),b!(23),m!(27;b!(1),m!(2;b!(1))),b!(29),b!(30),b!(31),b!(32),b!(34),b!(37),b!(38),b!(39),b!(41),m!(43;b!(1)),m!(45;m!(1;b!(1))),m!(46;b!(1),b!(2),b!(3)),b!(47)),
@@ -457,6 +466,10 @@ pub fn library_state_request() -> Vec<u8> {
         m!(10;m!(1;b!(1)),b!(3),b!(5),m!(6;b!(1)),b!(7),b!(9),b!(10)),
         b!(11),b!(12),b!(13),b!(14),m!(16;b!(1))
     );
+    let empty_nested = m!(1;);
+    let nested_once = m!(1;empty_nested.clone());
+    let nested_twice = m!(1;nested_once.clone());
+    let nested_thrice = m!(1;nested_twice.clone());
     let features = cat!(
         library,
         media,
@@ -480,10 +493,10 @@ pub fn library_state_request() -> Vec<u8> {
         printing_extension,
         feature21,
         m!(22;v!(1,1),b!(2,b"107818234414673686888")),
-        m!(25;m!(1;m!(1;m!(1;m!(1)))),b!(2)),
+        m!(25;nested_thrice,b!(2)),
         b!(26)
     );
     let top1 = lm(1, vec![features]);
-    let top2 = m!(2;m!(1;m!(1;m!(1;m!(1)))),b!(2));
+    let top2 = m!(2;nested_thrice,b!(2));
     [top1, top2].concat()
 }
