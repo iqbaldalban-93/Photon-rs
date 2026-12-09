@@ -69,9 +69,7 @@ fn parse_utc_offset(value: &str) -> Option<FixedOffset> {
     if bytes.len() != 6 || !matches!(bytes[0], b'+' | b'-') || bytes[3] != b':' {
         return None;
     }
-    if !bytes[1..3].iter().all(u8::is_ascii_digit)
-        || !bytes[4..6].iter().all(u8::is_ascii_digit)
-    {
+    if !bytes[1..3].iter().all(u8::is_ascii_digit) || !bytes[4..6].iter().all(u8::is_ascii_digit) {
         return None;
     }
     let hours = value[1..3].parse::<i32>().ok()?;
