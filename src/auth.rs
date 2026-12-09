@@ -36,9 +36,12 @@ impl GoogleAuthTokenSource {
     pub fn new(auth_data: &str, proxy: Option<&str>) -> Result<Self> {
         let mut builder = reqwest::Client::builder().timeout(AUTH_TIMEOUT);
         if let Some(proxy) = proxy.filter(|value| !value.trim().is_empty()) {
-            builder = builder.proxy(reqwest::Proxy::all(proxy).context("invalid authentication proxy URL")?);
+            builder = builder
+                .proxy(reqwest::Proxy::all(proxy).context("invalid authentication proxy URL")?);
         }
-        let client = builder.build().context("create Google authentication client")?;
+        let client = builder
+            .build()
+            .context("create Google authentication client")?;
         Self::with_client(auth_data, client, AUTH_ENDPOINT)
     }
 
@@ -49,7 +52,12 @@ impl GoogleAuthTokenSource {
         if form.is_empty() {
             bail!("Google account credential is empty or invalid");
         }
-        let value = |key: &str| form.iter().find(|(name, _)| name == key).map(|(_, value)| value.as_str()).unwrap_or("");
+        let value = |key: &str| {
+            form.iter()
+                .find(|(name, _)| name == key)
+                .map(|(_, value)| value.as_str())
+                .unwrap_or("")
+        };
         let android_id = value("androidId").to_owned();
         if android_id.is_empty() {
             bail!("Google account credential is missing androidId");
@@ -57,7 +65,9 @@ impl GoogleAuthTokenSource {
         if !value("token_binding_alias").is_empty() {
             bail!("this account uses token binding, which is not supported by the Rust client yet");
         }
-        form.retain(|(key, _)| key != "it_caveat_types" && key != "assertion_jwt" && key != "token_binding_alias");
+        form.retain(|(key, _)| {
+            key != "it_caveat_types" && key != "assertion_jwt" && key != "token_binding_alias"
+        });
         set_form_value(&mut form, "app", PHOTOS_PACKAGE);
         set_form_value(&mut form, "callerPkg", PHOTOS_PACKAGE);
 
@@ -71,43 +81,61 @@ impl GoogleAuthTokenSource {
     }
 
     async fn refresh(&self) -> Result<CachedToken> {
-        let response = self.client
+        let response = self
+            .client
             .post(&self.endpoint)
             .header(ACCEPT_ENCODING, "gzip")
             .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
             .header("app", PHOTOS_PACKAGE)
             .header("Connection", "Keep-Alive")
             .header("device", &self.android_id)
-            .header(USER_AGENT, "GoogleAuth/1.4 (Pixel XL PQ2A.190205.001); gzip")
+            .header(
+                USER_AGENT,
+                "GoogleAuth/1.4 (Pixel XL PQ2A.190205.001); gzip",
+            )
             .form(&self.form)
             .send()
             .await
             .context("Google bearer-token refresh request failed")?;
 
         let status = response.status();
-        let bytes = response.bytes().await.context("read Google token response")?;
+        let bytes = response
+            .bytes()
+            .await
+            .context("read Google token response")?;
         if bytes.len() > MAX_RESPONSE_BYTES {
             bail!("Google token response exceeded the size limit");
         }
         if !status.is_success() {
             bail!("Google token refresh returned HTTP {status}");
         }
-        let parsed = parse_auth_response(std::str::from_utf8(&bytes).context("Google token response is not UTF-8")?);
+        let parsed = parse_auth_response(
+            std::str::from_utf8(&bytes).context("Google token response is not UTF-8")?,
+        );
         if let Some(code) = parsed.get("Error") {
             bail!("{}", auth_error_message(code));
         }
-        let token = parsed.get("Auth").filter(|value| !value.is_empty())
-            .context("Google authentication response is missing the Auth token")?.to_owned();
-        let expires_at = parsed.get("Expiry")
+        let token = parsed
+            .get("Auth")
+            .filter(|value| !value.is_empty())
+            .context("Google authentication response is missing the Auth token")?
+            .to_owned();
+        let expires_at = parsed
+            .get("Expiry")
             .context("Google authentication response is missing Expiry")?
             .parse::<u64>()
             .context("Google authentication response contains an invalid Expiry")?;
-        let now = SystemTime::now().duration_since(UNIX_EPOCH)
-            .context("system clock predates Unix epoch")?.as_secs();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .context("system clock predates Unix epoch")?
+            .as_secs();
         if expires_at <= now {
             bail!("Google returned an already-expired bearer token");
         }
-        Ok(CachedToken { value: Some(token), expires_at })
+        Ok(CachedToken {
+            value: Some(token),
+            expires_at,
+        })
     }
 }
 
@@ -120,7 +148,10 @@ impl AccessTokenProvider for GoogleAuthTokenSource {
         if cache.value.is_none() || cache.expires_at <= now.saturating_add(EXPIRY_SKEW_SECONDS) {
             *cache = self.refresh().await?;
         }
-        cache.value.clone().context("Google authentication cache has no bearer token")
+        cache
+            .value
+            .clone()
+            .context("Google authentication cache has no bearer token")
     }
 
     async fn invalidate(&self) {
@@ -136,16 +167,20 @@ fn set_form_value(form: &mut Vec<(String, String)>, key: &str, value: &str) {
 }
 
 fn parse_auth_response(body: &str) -> std::collections::HashMap<String, String> {
-    body.lines().filter_map(|line| {
-        let line = line.trim();
-        let (key, value) = line.split_once('=')?;
-        Some((key.trim().to_owned(), value.trim().to_owned()))
-    }).collect()
+    body.lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            let (key, value) = line.split_once('=')?;
+            Some((key.trim().to_owned(), value.trim().to_owned()))
+        })
+        .collect()
 }
 
 fn auth_error_message(code: &str) -> String {
     match code {
-        "BadAuthentication" => "Google rejected the saved account credential; re-add the account".into(),
+        "BadAuthentication" => {
+            "Google rejected the saved account credential; re-add the account".into()
+        }
         "NeedsBrowser" => "Google requires the account to be signed in again".into(),
         "CaptchaRequired" => "Google requires additional account verification".into(),
         "AccountDeleted" | "AccountDisabled" => "the Google account is unavailable".into(),
@@ -179,16 +214,45 @@ mod tests {
             client,
             "https://auth.invalid",
         ).unwrap();
-        assert!(source.form.iter().any(|(k, v)| k == "app" && v == PHOTOS_PACKAGE));
-        assert!(source.form.iter().any(|(k, v)| k == "callerPkg" && v == PHOTOS_PACKAGE));
-        assert!(!source.form.iter().any(|(k, _)| k == "it_caveat_types" || k == "assertion_jwt"));
+        assert!(
+            source
+                .form
+                .iter()
+                .any(|(k, v)| k == "app" && v == PHOTOS_PACKAGE)
+        );
+        assert!(
+            source
+                .form
+                .iter()
+                .any(|(k, v)| k == "callerPkg" && v == PHOTOS_PACKAGE)
+        );
+        assert!(
+            !source
+                .form
+                .iter()
+                .any(|(k, _)| k == "it_caveat_types" || k == "assertion_jwt")
+        );
         assert_eq!(source.android_id, "device-123");
     }
 
     #[test]
     fn rejects_missing_android_id_and_token_binding_credentials() {
         let client = reqwest::Client::new();
-        assert!(GoogleAuthTokenSource::with_client("Email=user%40example.com", client.clone(), "https://auth.invalid").is_err());
-        assert!(GoogleAuthTokenSource::with_client("androidId=id&token_binding_alias=alias", client, "https://auth.invalid").is_err());
+        assert!(
+            GoogleAuthTokenSource::with_client(
+                "Email=user%40example.com",
+                client.clone(),
+                "https://auth.invalid"
+            )
+            .is_err()
+        );
+        assert!(
+            GoogleAuthTokenSource::with_client(
+                "androidId=id&token_binding_alias=alias",
+                client,
+                "https://auth.invalid"
+            )
+            .is_err()
+        );
     }
 }
