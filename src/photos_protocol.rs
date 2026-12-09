@@ -117,7 +117,6 @@ pub fn rename_album_request(album_key: &str, new_name: &str) -> Vec<u8> {
     request.finish()
 }
 
-
 /// Build the private Photos API request that creates an album with initial media.
 pub fn create_album_request(album_name: &str, media_keys: &[String], timestamp: i64) -> Vec<u8> {
     let mut request = Builder::new();
