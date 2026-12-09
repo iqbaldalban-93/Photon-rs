@@ -24,7 +24,7 @@ pub fn capture_datetime(path: &Path) -> Option<DateTime<Local>> {
         let Some(field) = exif.get_field(date_tag, In::PRIMARY) else {
             continue;
         };
-        let Some(raw) = field.value.get_ascii(0) else {
+        let Some(raw) = ascii_value(&field.value) else {
             continue;
         };
         let Ok(raw) = std::str::from_utf8(raw) else {
@@ -41,7 +41,7 @@ pub fn capture_datetime(path: &Path) -> Option<DateTime<Local>> {
 
         if let Some(offset_tag) = offset_tag {
             if let Some(offset_field) = exif.get_field(offset_tag, In::PRIMARY) {
-                if let Some(offset_raw) = offset_field.value.get_ascii(0) {
+                if let Some(offset_raw) = ascii_value(&offset_field.value) {
                     if let Ok(offset_raw) = std::str::from_utf8(offset_raw) {
                         if let Some(offset) =
                             parse_utc_offset(offset_raw.trim_end_matches('\0').trim())
@@ -61,6 +61,13 @@ pub fn capture_datetime(path: &Path) -> Option<DateTime<Local>> {
     }
 
     None
+}
+
+fn ascii_value(value: &exif::Value) -> Option<&[u8]> {
+    match value {
+        exif::Value::Ascii(values) => values.first().map(Vec::as_slice),
+        _ => None,
+    }
 }
 
 fn parse_utc_offset(value: &str) -> Option<FixedOffset> {
