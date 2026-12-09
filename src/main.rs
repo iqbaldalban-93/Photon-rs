@@ -403,8 +403,8 @@ mod cli_tests {
                 if album_key == "album-key" && media_keys == ["media-one", "media-two"]
         ));
 
-        let remove = Cli::try_parse_from(["photon", "remove-from-album", "album-key", "media-one"])
-            .unwrap();
+        let remove =
+            Cli::try_parse_from(["photon", "remove-from-album", "album-key", "media-one"]).unwrap();
         assert!(matches!(
             remove.command,
             Some(Command::RemoveFromAlbum { album_key, media_keys })
