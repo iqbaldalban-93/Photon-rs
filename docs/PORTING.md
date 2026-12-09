@@ -7,10 +7,10 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 - [x] Rust project and CLI entry point
 - [x] Supported-media extension scanner and signature checks for ambiguous `.ts`, `.mod`, and `.tod` files
 - [x] Rust configuration model, defaults, validation, TOML persistence, and config-path resolution
-- [ ] Portable data directory and migration from the Go YAML `Photon.config` format
+- [x] Import legacy Go YAML `Photon.config` into TOML on first load (source file preserved)\n- [ ] Portable data directory and full Go data-directory migration
 - [ ] SQLite schema and migrations for upload history
 - [ ] File fingerprint cache (path, size, mtime, SHA-1)
-- [ ] EXIF capture-date extraction and filename timestamp parsing
+- [x] Filename capture-date parsing (camera timestamps, date-only names, Unix milliseconds)\n- [ ] EXIF capture-date extraction
 
 ## Google Photos integration
 
@@ -41,7 +41,7 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 
 ## Verification
 
-- [ ] Unit tests for configuration, media detection, metadata, and history
+- [x] Unit tests for configuration defaults, validation, persistence, legacy YAML migration, media detection, and filename timestamps\n- [ ] Unit tests for EXIF metadata and upload history
 - [ ] Mocked HTTP tests for authentication and upload protocol
 - [ ] Integration tests for queue interruption and restart recovery
 - [ ] Cross-platform CI (Linux, Windows, macOS)
