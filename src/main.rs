@@ -6,7 +6,7 @@ use std::time::UNIX_EPOCH;
 mod config;
 mod exif;
 mod filename;
-mod history;
+pub mod history;
 mod media;
 mod metadata;
 
