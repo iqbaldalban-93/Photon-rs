@@ -1,6 +1,6 @@
-use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveTime, TimeZone};
 #[cfg(test)]
 use chrono::Timelike;
+use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveTime, TimeZone};
 use regex::Regex;
 use std::path::Path;
 
