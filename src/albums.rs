@@ -1,5 +1,14 @@
+use crate::protox::{Message, ProtoError, Value};
+
 pub const ALBUM_BATCH_SIZE: usize = 500;
 pub const ALBUM_LIMIT: usize = 20_000;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AlbumInfo {
+    pub key: String,
+    pub name: String,
+    pub item_count: i64,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AlbumBatch {
@@ -43,9 +52,79 @@ pub fn plan_album_batches(media_count: usize, base_name: &str) -> Vec<AlbumBatch
     batches
 }
 
+/// Parse album metadata from the Google Photos library-state response.
+pub fn parse_library_state_albums(data: &[u8]) -> Result<Vec<AlbumInfo>, ProtoError> {
+    let state = Message::parse(data)?.nested(1)?.ok_or(ProtoError::Truncated)?;
+    let mut albums = Vec::new();
+    for value in state.repeated(3) {
+        let Value::Bytes(entry_bytes) = value else {
+            continue;
+        };
+        let entry = Message::parse(entry_bytes)?;
+        let key = entry.string(1).unwrap_or_default().to_owned();
+        if key.is_empty() {
+            continue;
+        }
+        let mut info = AlbumInfo {
+            key,
+            name: String::new(),
+            item_count: 0,
+        };
+        if let Some(metadata) = entry.nested(2)? {
+            info.name = metadata.string(5).unwrap_or_default().to_owned();
+            info.item_count = metadata.varint(7).unwrap_or_default() as i64;
+        }
+        albums.push(info);
+    }
+    Ok(albums)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_album_metadata_from_library_state() {
+        let mut response = Builder::new();
+        response.message(1, |state| {
+            state.message(3, |album| {
+                album.string(1, "AF1Qip-album");
+                album.message(2, |metadata| {
+                    metadata.string(5, "Holiday");
+                    metadata.int(7, 42);
+                });
+            });
+            state.message(3, |album| {
+                album.string(1, "AF1Qip-empty-name");
+            });
+            state.message(3, |album| {
+                album.string(2, "missing-key");
+            });
+        });
+        assert_eq!(
+            parse_library_state_albums(&response.finish()).unwrap(),
+            vec![
+                AlbumInfo {
+                    key: "AF1Qip-album".into(),
+                    name: "Holiday".into(),
+                    item_count: 42,
+                },
+                AlbumInfo {
+                    key: "AF1Qip-empty-name".into(),
+                    name: String::new(),
+                    item_count: 0,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn rejects_library_state_without_state_field() {
+        assert_eq!(
+            parse_library_state_albums(&[]).unwrap_err(),
+            ProtoError::Truncated
+        );
+    }
 
     #[test]
     fn empty_input_produces_no_batches() {
