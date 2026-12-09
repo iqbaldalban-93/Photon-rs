@@ -354,3 +354,61 @@ async fn main() -> Result<()> {
 
     Ok(())
 }
+
+#[cfg(test)]
+mod cli_tests {
+    use super::*;
+
+    #[test]
+    fn parses_upload_options() {
+        let cli = Cli::try_parse_from([
+            "photon",
+            "upload",
+            "./photos",
+            "--recursive",
+            "--always-deduplicate",
+        ])
+        .unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Command::Upload {
+                recursive: true,
+                always_deduplicate: true,
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn parses_album_management_commands() {
+        let create =
+            Cli::try_parse_from(["photon", "create-album", "Holiday", "media-one"]).unwrap();
+        assert!(matches!(
+            create.command,
+            Some(Command::CreateAlbum { name, media_keys })
+                if name == "Holiday" && media_keys == ["media-one"]
+        ));
+
+        let add = Cli::try_parse_from([
+            "photon",
+            "add-to-album",
+            "album-key",
+            "media-one",
+            "media-two",
+        ])
+        .unwrap();
+        assert!(matches!(
+            add.command,
+            Some(Command::AddToAlbum { album_key, media_keys })
+                if album_key == "album-key" && media_keys == ["media-one", "media-two"]
+        ));
+
+        let remove = Cli::try_parse_from(["photon", "remove-from-album", "album-key", "media-one"])
+            .unwrap();
+        assert!(matches!(
+            remove.command,
+            Some(Command::RemoveFromAlbum { album_key, media_keys })
+                if album_key == "album-key" && media_keys == ["media-one"]
+        ));
+    }
+}
