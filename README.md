@@ -38,6 +38,7 @@ cargo run -- config-init
 cargo run -- config-show
 cargo run -- date-from-filename ./photos/IMG_20240102_030405.jpg
 cargo run -- exif-date ./photos/photo.jpg
+cargo run -- resolve-date ./photos/photo.jpg
 ```
 
 ## Supported media extensions
