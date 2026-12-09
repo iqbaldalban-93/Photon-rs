@@ -6,6 +6,7 @@ use std::time::UNIX_EPOCH;
 mod config;
 mod exif;
 mod filename;
+mod history;
 mod media;
 mod metadata;
 
@@ -42,6 +43,8 @@ enum Command {
     ExifDate { path: PathBuf },
     /// Resolve the upload timestamp using configured EXIF/filename preferences.
     ResolveDate { path: PathBuf },
+    /// Print the number of upload-history records stored locally.
+    HistoryCount,
 }
 
 fn main() -> Result<()> {
@@ -91,6 +94,10 @@ fn main() -> Result<()> {
             let config = config::load(&config::config_path()?)?;
             let timestamp = metadata::resolve_upload_timestamp(&path, modified_unix, &config);
             println!("{timestamp}");
+        }
+        Some(Command::HistoryCount) => {
+            let store = history::HistoryStore::open(&history::default_history_path()?)?;
+            println!("{}", store.count()?);
         }
         None => {
             println!("Photon-rs foundation. Run 'photon --help' to see available commands.");
