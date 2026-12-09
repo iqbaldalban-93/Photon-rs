@@ -220,4 +220,3 @@ async fn ensure_success(response: reqwest::Response) -> Result<reqwest::Response
 async fn read_success(response: reqwest::Response) -> Result<Vec<u8>> {
     Ok(ensure_success(response).await?.bytes().await?.to_vec())
 }
-
