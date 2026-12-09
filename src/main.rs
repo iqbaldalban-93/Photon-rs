@@ -63,6 +63,28 @@ enum Command {
         #[arg(long)]
         always_deduplicate: bool,
     },
+    /// Create an album, optionally attaching media keys.
+    CreateAlbum {
+        name: String,
+        #[arg(value_name = "MEDIA_KEY")]
+        media_keys: Vec<String>,
+    },
+    /// Rename an existing album.
+    RenameAlbum { album_key: String, new_name: String },
+    /// Delete an existing album.
+    DeleteAlbum { album_key: String },
+    /// Add media keys to an album.
+    AddToAlbum {
+        album_key: String,
+        #[arg(required = true, value_name = "MEDIA_KEY")]
+        media_keys: Vec<String>,
+    },
+    /// Remove media keys from an album.
+    RemoveFromAlbum {
+        album_key: String,
+        #[arg(required = true, value_name = "MEDIA_KEY")]
+        media_keys: Vec<String>,
+    },
     /// List albums from the selected Google Photos account.
     ListAlbums,
     /// Print the number of upload-history records stored locally.
@@ -240,6 +262,54 @@ async fn main() -> Result<()> {
             if cancellation.is_cancelled() {
                 anyhow::bail!("upload cancelled");
             }
+        }
+        Some(Command::CreateAlbum { name, media_keys }) => {
+            let settings = config::load(&config::config_path()?)?;
+            let client = google_photos::GooglePhotosClient::from_config(&settings, "en_US")?;
+            if media_keys.is_empty() {
+                let key = client.create_album(&name, &[]).await?;
+                println!("Created album {name}: {key}");
+            } else {
+                let batches = albums::plan_album_batches(media_keys.len(), &name);
+                let mut current_album_key = String::new();
+                for batch in batches {
+                    let keys = &media_keys[batch.start..batch.end];
+                    if batch.is_first_of_album {
+                        current_album_key = client.create_album(&batch.name, keys).await?;
+                        println!("Created album {}: {}", batch.name, current_album_key);
+                    } else {
+                        client.add_media_to_album(&current_album_key, keys).await?;
+                    }
+                }
+            }
+        }
+        Some(Command::RenameAlbum { album_key, new_name }) => {
+            let settings = config::load(&config::config_path()?)?;
+            let client = google_photos::GooglePhotosClient::from_config(&settings, "en_US")?;
+            client.rename_album(&album_key, &new_name).await?;
+            println!("Renamed album {album_key} to {new_name}");
+        }
+        Some(Command::DeleteAlbum { album_key }) => {
+            let settings = config::load(&config::config_path()?)?;
+            let client = google_photos::GooglePhotosClient::from_config(&settings, "en_US")?;
+            client.delete_album(&album_key).await?;
+            println!("Deleted album {album_key}");
+        }
+        Some(Command::AddToAlbum { album_key, media_keys }) => {
+            let settings = config::load(&config::config_path()?)?;
+            let client = google_photos::GooglePhotosClient::from_config(&settings, "en_US")?;
+            for keys in media_keys.chunks(albums::ALBUM_BATCH_SIZE) {
+                client.add_media_to_album(&album_key, keys).await?;
+            }
+            println!("Added {} item(s) to album {album_key}", media_keys.len());
+        }
+        Some(Command::RemoveFromAlbum { album_key, media_keys }) => {
+            let settings = config::load(&config::config_path()?)?;
+            let client = google_photos::GooglePhotosClient::from_config(&settings, "en_US")?;
+            for keys in media_keys.chunks(albums::ALBUM_BATCH_SIZE) {
+                client.remove_media_from_album(&album_key, keys).await?;
+            }
+            println!("Removed {} item(s) from album {album_key}", media_keys.len());
         }
         Some(Command::ListAlbums) => {
             let settings = config::load(&config::config_path()?)?;
