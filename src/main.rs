@@ -6,6 +6,7 @@ use std::time::UNIX_EPOCH;
 mod config;
 mod exif;
 mod filename;
+pub mod auth;
 pub mod fingerprint;
 pub mod google_photos;
 pub mod history;
