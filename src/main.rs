@@ -138,6 +138,13 @@ async fn main() -> Result<()> {
             let files = media::discover(&path, recursive || settings.recursive)?;
             println!("Found {} supported media file(s).", files.len());
             let cancellation = CancellationToken::new();
+            let signal_cancellation = cancellation.clone();
+            let signal_task = tokio::spawn(async move {
+                if tokio::signal::ctrl_c().await.is_ok() {
+                    eprintln!("Cancellation requested; stopping after the current operation.");
+                    signal_cancellation.cancel();
+                }
+            });
             let progress: upload::ProgressCallback = Arc::new(|event| {
                 eprintln!("[{}] {}", event.phase, event.message);
             });
@@ -162,6 +169,7 @@ async fn main() -> Result<()> {
                 }
                 println!("Media key: {}", outcome.media_key);
             }
+            signal_task.abort();
             println!("Complete: {uploaded} uploaded, {duplicates} already in library.");
         }
         Some(Command::ListAlbums) => {
