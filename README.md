@@ -33,7 +33,10 @@ Requires a stable Rust toolchain.
 cargo build
 cargo test
 cargo run -- --help
-cargo run -- scan ./photos --recursive\ncargo run -- config-init\ncargo run -- config-show\ncargo run -- date-from-filename ./photos/IMG_20240102_030405.jpg
+cargo run -- scan ./photos --recursive
+cargo run -- config-init
+cargo run -- config-show
+cargo run -- date-from-filename ./photos/IMG_20240102_030405.jpg
 ```
 
 ## Supported media extensions
