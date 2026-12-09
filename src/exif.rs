@@ -1,6 +1,6 @@
-use chrono::{DateTime, Datelike, FixedOffset, Local, NaiveDateTime, TimeZone};
 #[cfg(test)]
 use chrono::Timelike;
+use chrono::{DateTime, Datelike, FixedOffset, Local, NaiveDateTime, TimeZone};
 use exif::{In, Reader, Tag};
 use std::fs::File;
 use std::io::BufReader;
