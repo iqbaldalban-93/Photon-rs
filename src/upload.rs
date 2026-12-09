@@ -118,7 +118,20 @@ impl UploadPipeline {
             );
             let remote = tokio::select! {
                 _ = cancellation.cancelled() => bail!("upload cancelled"),
-                result = self.api.find_remote_media_by_hash(&fingerprint.sha1) => result?,
+                result = self.api.find_remote_media_by_hash(&fingerprint.sha1) => match result {
+                    Ok(remote) => remote,
+                    Err(error) => {
+                        emit(
+                            &progress,
+                            "checking",
+                            &format!("Hash check warning: {error}; continuing with upload"),
+                            0,
+                            file_size,
+                            0,
+                        );
+                        None
+                    }
+                },
             };
             if let Some(media_key) = remote.filter(|key| !key.is_empty()) {
                 self.record(&fingerprint, account, &media_key, false)?;
@@ -276,12 +289,16 @@ mod tests {
         calls: Mutex<Vec<&'static str>>,
         remote_key: Mutex<Option<String>>,
         fail_commit: bool,
+        fail_remote: bool,
     }
 
     #[async_trait]
     impl UploadApi for FakeApi {
         async fn find_remote_media_by_hash(&self, _sha1: &[u8]) -> Result<Option<String>> {
             self.calls.lock().unwrap().push("check");
+            if self.fail_remote {
+                bail!("simulated remote lookup failure");
+            }
             Ok(self.remote_key.lock().unwrap().clone())
         }
 
@@ -432,6 +449,60 @@ mod tests {
                 .is_err()
         );
         assert_eq!(history.count().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn remote_lookup_failure_warns_and_continues_with_upload() {
+        let (_dir, path, history) = setup();
+        let api = Arc::new(FakeApi {
+            fail_remote: true,
+            ..FakeApi::default()
+        });
+        let pipeline = UploadPipeline::new(api.clone(), history.clone());
+        let result = pipeline
+            .upload(
+                &path,
+                "one@example.com",
+                &Config::default(),
+                false,
+                &CancellationToken::new(),
+                None,
+            )
+            .await
+            .unwrap();
+
+        assert!(result.uploaded);
+        assert_eq!(history.count().unwrap(), 1);
+        assert_eq!(
+            api.calls.lock().unwrap().as_slice(),
+            ["check", "token", "upload", "commit"]
+        );
+    }
+
+    #[tokio::test]
+    async fn deletes_local_file_only_after_successful_commit() {
+        let (_dir, path, history) = setup();
+        let api = Arc::new(FakeApi::default());
+        let pipeline = UploadPipeline::new(api, history.clone());
+        let config = Config {
+            delete_from_host: true,
+            ..Config::default()
+        };
+        let result = pipeline
+            .upload(
+                &path,
+                "one@example.com",
+                &config,
+                false,
+                &CancellationToken::new(),
+                None,
+            )
+            .await
+            .unwrap();
+
+        assert!(result.uploaded);
+        assert!(!path.exists());
+        assert_eq!(history.count().unwrap(), 1);
     }
 
     #[tokio::test]
