@@ -96,7 +96,11 @@ fn main() -> Result<()> {
             println!("{timestamp}");
         }
         Some(Command::HistoryCount) => {
+            let settings = config::load(&config::config_path()?)?;
             let store = history::HistoryStore::open(&history::default_history_path()?)?;
+            if settings.credentials.len() == 1 && !settings.selected.is_empty() {
+                store.import_legacy_uploads(&settings.selected)?;
+            }
             println!("{}", store.count()?);
         }
         None => {
