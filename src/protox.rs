@@ -266,10 +266,7 @@ mod tests {
             nested.string(2, "valid");
         });
         let parsed = Message::parse(&builder.finish()).unwrap();
-        assert_eq!(
-            parsed.nested(1).unwrap().unwrap().string(2),
-            Some("valid")
-        );
+        assert_eq!(parsed.nested(1).unwrap().unwrap().string(2), Some("valid"));
     }
 
     #[test]
