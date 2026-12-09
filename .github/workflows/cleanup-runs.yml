@@ -1,10 +1,10 @@
 name: One-time Actions run cleanup
 
 on:
-  push:
-    paths:
-      - .github/workflows/cleanup-runs.yml
-  workflow_dispatch:
+  workflow_run:
+    workflows: ["Rust CI"]
+    types: [completed]
+    branches: [main]
 
 permissions:
   actions: write
@@ -14,7 +14,7 @@ jobs:
   delete-old-runs:
     runs-on: ubuntu-latest
     steps:
-      - name: Delete previous workflow runs
+      - name: Delete completed previous workflow runs
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -23,7 +23,7 @@ jobs:
         run: |
           set -euo pipefail
           mapfile -t run_ids < <(
-            gh run list --repo "$GITHUB_REPOSITORY" --limit 1000 --json databaseId --jq '.[].databaseId'
+            gh run list --repo "$GITHUB_REPOSITORY" --status completed --limit 1000 --json databaseId --jq '.[].databaseId'
           )
           old_ids=()
           for run_id in "${run_ids[@]}"; do
@@ -32,7 +32,7 @@ jobs:
             fi
           done
 
-          printf 'Found %s previous workflow runs to delete.\n' "${#old_ids[@]}"
+          printf 'Found %s completed previous workflow runs to delete.\n' "${#old_ids[@]}"
           if (("${#old_ids[@]}" > 0)); then
             printf '%s\n' "${old_ids[@]}" |
               xargs -r -P 8 -I RUN_ID gh run delete RUN_ID --repo "$GITHUB_REPOSITORY"
