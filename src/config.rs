@@ -96,21 +96,29 @@ pub struct SavedAlbum {
 impl Config {
     /// Replace stored account secrets with the redacted account summary used by the Go app.
     pub fn redact_credentials(&mut self) {
-        self.credentials = self.credentials.iter().filter_map(|credential| {
-            let values: std::collections::HashMap<String, String> =
-                url::form_urlencoded::parse(credential.as_bytes())
-                    .map(|(key, value)| (key.into_owned(), value.into_owned()))
-                    .collect();
-            let email = values.get("Email")?;
-            let mut redacted = url::form_urlencoded::Serializer::new(String::new())
-                .append_pair("Email", email);
-            for key in ["token_binding_alias", "assertion_jwt", "check_tb_upgrade_eligible"] {
-                if values.get(key).is_some_and(|value| !value.is_empty()) {
-                    redacted.append_pair(key, "1");
+        self.credentials = self
+            .credentials
+            .iter()
+            .filter_map(|credential| {
+                let values: std::collections::HashMap<String, String> =
+                    url::form_urlencoded::parse(credential.as_bytes())
+                        .map(|(key, value)| (key.into_owned(), value.into_owned()))
+                        .collect();
+                let email = values.get("Email")?;
+                let mut redacted = url::form_urlencoded::Serializer::new(String::new())
+                    .append_pair("Email", email);
+                for key in [
+                    "token_binding_alias",
+                    "assertion_jwt",
+                    "check_tb_upgrade_eligible",
+                ] {
+                    if values.get(key).is_some_and(|value| !value.is_empty()) {
+                        redacted.append_pair(key, "1");
+                    }
                 }
-            }
-            Some(redacted.finish())
-        }).collect();
+                Some(redacted.finish())
+            })
+            .collect();
     }
 
     /// Return the serialized credential matching the selected account email.
@@ -229,7 +237,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("Photon.toml");
         save(&path, &Config::default()).unwrap();
-        assert_eq!(fs::metadata(path).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            fs::metadata(path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
     }
 
     #[test]
