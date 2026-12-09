@@ -71,25 +71,31 @@ enum Command {
     Fingerprint { path: PathBuf },
 }
 
-fn spawn_upload_task(
-    tasks: &mut tokio::task::JoinSet<(PathBuf, Result<upload::UploadOutcome>)>,
+#[derive(Clone)]
+struct UploadTaskContext {
     pipeline: Arc<upload::UploadPipeline>,
-    file: PathBuf,
     account: String,
     config: config::Config,
     always_deduplicate: bool,
     cancellation: CancellationToken,
     progress: Option<upload::ProgressCallback>,
+}
+
+fn spawn_upload_task(
+    tasks: &mut tokio::task::JoinSet<(PathBuf, Result<upload::UploadOutcome>)>,
+    context: UploadTaskContext,
+    file: PathBuf,
 ) {
     tasks.spawn(async move {
-        let result = pipeline
+        let result = context
+            .pipeline
             .upload(
                 &file,
-                &account,
-                &config,
-                always_deduplicate,
-                &cancellation,
-                progress,
+                &context.account,
+                &context.config,
+                context.always_deduplicate,
+                &context.cancellation,
+                context.progress,
             )
             .await;
         (file, result)
@@ -175,21 +181,20 @@ async fn main() -> Result<()> {
             let progress: upload::ProgressCallback = Arc::new(|event| {
                 eprintln!("[{}] {}", event.phase, event.message);
             });
+            let context = UploadTaskContext {
+                pipeline,
+                account,
+                config: settings.clone(),
+                always_deduplicate,
+                cancellation: cancellation.clone(),
+                progress: Some(progress.clone()),
+            };
             let mut pending = files.into_iter();
             let mut tasks = tokio::task::JoinSet::new();
             let workers = usize::from(settings.upload_threads).clamp(1, 32);
             for _ in 0..workers {
                 if let Some(file) = pending.next() {
-                    spawn_upload_task(
-                        &mut tasks,
-                        pipeline.clone(),
-                        file,
-                        account.clone(),
-                        settings.clone(),
-                        always_deduplicate,
-                        cancellation.clone(),
-                        Some(progress.clone()),
-                    );
+                    spawn_upload_task(&mut tasks, context.clone(), file);
                 }
             }
             let mut uploaded = 0usize;
@@ -216,16 +221,7 @@ async fn main() -> Result<()> {
                 }
                 if !cancellation.is_cancelled() {
                     if let Some(file) = pending.next() {
-                        spawn_upload_task(
-                            &mut tasks,
-                            pipeline.clone(),
-                            file,
-                            account.clone(),
-                            settings.clone(),
-                            always_deduplicate,
-                            cancellation.clone(),
-                            Some(progress.clone()),
-                        );
+                        spawn_upload_task(&mut tasks, context.clone(), file);
                     }
                 }
             }
