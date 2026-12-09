@@ -34,7 +34,9 @@ pub struct GoogleAuthTokenSource {
 impl GoogleAuthTokenSource {
     /// Build a token source from the URL-encoded credential stored in Photon.config.
     pub fn new(auth_data: &str, proxy: Option<&str>) -> Result<Self> {
-        let mut builder = reqwest::Client::builder().timeout(AUTH_TIMEOUT);
+        let mut builder = reqwest::Client::builder()
+            .timeout(AUTH_TIMEOUT)
+            .redirect(reqwest::redirect::Policy::none());
         if let Some(proxy) = proxy.filter(|value| !value.trim().is_empty()) {
             builder = builder
                 .proxy(reqwest::Proxy::all(proxy).context("invalid authentication proxy URL")?);
@@ -61,6 +63,11 @@ impl GoogleAuthTokenSource {
         let android_id = value("androidId").to_owned();
         if android_id.is_empty() {
             bail!("Google account credential is missing androidId");
+        }
+        for field in ["app", "client_sig", "Email", "Token", "lang", "service"] {
+            if value(field).is_empty() {
+                bail!("Google account credential is missing {field}");
+            }
         }
         if !value("token_binding_alias").is_empty() {
             bail!("this account uses token binding, which is not supported by the Rust client yet");
@@ -99,15 +106,16 @@ impl GoogleAuthTokenSource {
             .context("Google bearer-token refresh request failed")?;
 
         let status = response.status();
-        let bytes = response
-            .bytes()
-            .await
-            .context("read Google token response")?;
-        if bytes.len() > MAX_RESPONSE_BYTES {
-            bail!("Google token response exceeded the size limit");
-        }
         if !status.is_success() {
             bail!("Google token refresh returned HTTP {status}");
+        }
+        let mut response = response;
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await.context("read Google token response")? {
+            if bytes.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
+                bail!("Google token response exceeded the size limit");
+            }
+            bytes.extend_from_slice(&chunk);
         }
         let parsed = parse_auth_response(
             std::str::from_utf8(&bytes).context("Google token response is not UTF-8")?,
@@ -210,7 +218,7 @@ mod tests {
     fn normalizes_auth_form_for_photos_and_removes_legacy_fields() {
         let client = reqwest::Client::new();
         let source = GoogleAuthTokenSource::with_client(
-            "androidId=device-123&Email=user%40example.com&Token=secret&app=old&it_caveat_types=x&assertion_jwt=old",
+            "androidId=device-123&Email=user%40example.com&Token=secret&app=old&client_sig=sig&lang=en&service=photos&it_caveat_types=x&assertion_jwt=old",
             client,
             "https://auth.invalid",
         ).unwrap();
@@ -248,7 +256,7 @@ mod tests {
         );
         assert!(
             GoogleAuthTokenSource::with_client(
-                "androidId=id&token_binding_alias=alias",
+                "androidId=id&app=photos&client_sig=sig&Email=user%40example.com&Token=secret&lang=en&service=photos&token_binding_alias=alias",
                 client,
                 "https://auth.invalid"
             )
