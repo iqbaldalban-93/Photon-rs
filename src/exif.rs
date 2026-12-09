@@ -1,4 +1,6 @@
-use chrono::{DateTime, FixedOffset, Local, NaiveDateTime, TimeZone};
+use chrono::{DateTime, Datelike, FixedOffset, Local, NaiveDateTime, TimeZone};
+#[cfg(test)]
+use chrono::Timelike;
 use exif::{In, Reader, Tag};
 use std::fs::File;
 use std::io::BufReader;
@@ -76,7 +78,6 @@ fn parse_utc_offset(value: &str) -> Option<FixedOffset> {
     FixedOffset::east_opt(seconds)
 }
 
-use chrono::Datelike;
 
 #[cfg(test)]
 mod tests {
