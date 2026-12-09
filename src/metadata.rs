@@ -1,6 +1,6 @@
+use crate::{config::Config, exif, filename};
 #[cfg(test)]
 use chrono::Datelike;
-use crate::{config::Config, exif, filename};
 use std::path::Path;
 
 /// Resolve the timestamp sent with an upload: EXIF first, filename second,
@@ -53,6 +53,9 @@ mod tests {
             ..Config::default()
         };
 
-        assert_eq!(resolve_upload_timestamp(&path, 1_700_000_000, &config), 1_700_000_000);
+        assert_eq!(
+            resolve_upload_timestamp(&path, 1_700_000_000, &config),
+            1_700_000_000
+        );
     }
 }
