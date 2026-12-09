@@ -146,11 +146,20 @@ impl GooglePhotosClient {
     }
 
     /// Remove media from an existing album.
-    pub async fn remove_media_from_album(&self, album_key: &str, media_keys: &[String]) -> Result<()> {
+    pub async fn remove_media_from_album(
+        &self,
+        album_key: &str,
+        media_keys: &[String],
+    ) -> Result<()> {
         self.mutate_album_media(album_key, media_keys, true).await
     }
 
-    async fn mutate_album_media(&self, album_key: &str, media_keys: &[String], remove: bool) -> Result<()> {
+    async fn mutate_album_media(
+        &self,
+        album_key: &str,
+        media_keys: &[String],
+        remove: bool,
+    ) -> Result<()> {
         if album_key.trim().is_empty() {
             bail!("album key cannot be empty");
         }
