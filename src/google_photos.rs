@@ -125,6 +125,44 @@ impl GooglePhotosClient {
     }
 }
 
+
+impl GooglePhotosClient {
+    /// Create an album and optionally attach its first batch of media.
+    pub async fn create_album(&self, name: &str, media_keys: &[String]) -> Result<String> {
+        let timestamp = chrono::Utc::now().timestamp();
+        let body = photos_protocol::create_album_request(name, media_keys, timestamp);
+        let response = self.proto_request(photos_protocol::CREATE_ALBUM_ENDPOINT, body, true).await?;
+        let key = photos_protocol::parse_create_album_response(&response)?;
+        if key.is_empty() {
+            bail!("Google Photos did not return an album key");
+        }
+        Ok(key)
+    }
+
+    /// Add media to an existing album.
+    pub async fn add_media_to_album(&self, album_key: &str, media_keys: &[String]) -> Result<()> {
+        self.mutate_album_media(album_key, media_keys, false).await
+    }
+
+    /// Remove media from an existing album.
+    pub async fn remove_media_from_album(&self, album_key: &str, media_keys: &[String]) -> Result<()> {
+        self.mutate_album_media(album_key, media_keys, true).await
+    }
+
+    async fn mutate_album_media(&self, album_key: &str, media_keys: &[String], remove: bool) -> Result<()> {
+        if album_key.trim().is_empty() {
+            bail!("album key cannot be empty");
+        }
+        if media_keys.is_empty() {
+            bail!("no media keys provided");
+        }
+        let timestamp = chrono::Utc::now().timestamp();
+        let body = photos_protocol::album_media_request(album_key, media_keys, timestamp, remove);
+        let _ = self.proto_request(photos_protocol::ADD_MEDIA_TO_ALBUM_ENDPOINT, body, true).await?;
+        Ok(())
+    }
+}
+
 #[async_trait]
 impl UploadApi for GooglePhotosClient {
     async fn find_remote_media_by_hash(&self, sha1: &[u8]) -> Result<Option<String>> {
