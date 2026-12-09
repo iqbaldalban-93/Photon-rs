@@ -2,7 +2,7 @@
 
 A Rust rewrite of [Photon](https://github.com/iqbaldalban-93/Photon), an unofficial Google Photos desktop uploader and library manager.
 
-> **Status: early port / foundation.** This repository is a clean Rust implementation, not a completed feature-equivalent port. Google Photos authentication and upload protocol, desktop UI, browser library, account sync, and tray integration remain to be ported and verified.
+> **Status: early port / core CLI.** This repository is a clean Rust implementation, not a completed feature-equivalent port. Imported-credential authentication, media uploads, and album listing are implemented, but have not been validated against a live Google Photos account. OAuth onboarding, token-binding cryptography, desktop UI, browser library, account sync, and tray integration remain incomplete.
 
 ## Goals
 
@@ -23,7 +23,7 @@ A Rust rewrite of [Photon](https://github.com/iqbaldalban-93/Photon), an unoffic
 | `photon-console` | Ratatui terminal interface |
 | `photon-web` | Optional browser library |
 
-The current foundation includes media discovery (including signature checks for ambiguous video extensions), validated TOML configuration, first-load import of the original Go YAML `Photon.config`, EXIF and filename capture-date parsing, configured upload timestamp resolution, and a SQLite upload-history store. The history command can import the original Go single-account `uploads` table into `uploads_v2` without deleting the source table. Google Photos authentication and uploads are not implemented yet. Features are being ported incrementally; see [PORTING.md](docs/PORTING.md).
+The current CLI includes media discovery, validated TOML configuration, legacy Go configuration/history migration, EXIF and filename capture-date parsing, SHA-1 fingerprinting, and account-scoped SQLite upload history. The Google Photos client supports imported-credential bearer-token refresh, duplicate checks, streamed media uploads, commits, and album listing/management. `photon upload` runs bounded concurrent workers using the configured upload-thread limit and supports Ctrl-C cancellation. These private API flows still need live-account verification; token-binding credentials and OAuth onboarding are not yet supported. Features are being ported incrementally; see [PORTING.md](docs/PORTING.md).
 
 ## Build
 
@@ -41,15 +41,18 @@ cargo run -- exif-date ./photos/photo.jpg
 cargo run -- resolve-date ./photos/photo.jpg
 cargo run -- history-count
 cargo run -- fingerprint ./photos/photo.jpg
+cargo run -- list-albums
+cargo run -- upload ./photos --recursive
+cargo run -- upload ./photos --recursive --always-deduplicate
 ```
 
 ## Supported media extensions
 
-The scanner recognizes common images, RAW formats, and videos. It does not upload anything or contact Google Photos.
+The scanner recognizes common images, RAW formats, and videos. `scan` is local-only; `upload` sends discovered media to Google Photos.
 
 ## Compatibility and data
 
-The Rust port imports a legacy `Photon.config` YAML file into TOML on first load and can import the Go `uploads` table when exactly one credential and a selected account are configured. The YAML file and legacy SQLite table are preserved. Other data-directory assets and multi-account/sync history are not yet migrated. Keep a backup and continue using the Go application for production uploads until authentication, upload, and recovery workflows are verified.
+The Rust port imports a legacy `Photon.config` YAML file into TOML on first load and can import the Go `uploads` table when exactly one credential and a selected account are configured. The YAML file and legacy SQLite table are preserved. Other data-directory assets and multi-account/sync history are not yet migrated. Keep a backup. The Rust CLI's Google Photos flows are not yet verified against a live account, so retain the Go application for production-critical uploads until end-to-end authentication, upload, and recovery tests are complete.
 
 ## License
 
