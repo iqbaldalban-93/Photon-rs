@@ -3,6 +3,7 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
 mod config;
+mod exif;
 mod filename;
 mod media;
 
@@ -35,6 +36,8 @@ enum Command {
     ConfigShow,
     /// Parse a capture date from a media filename.
     DateFromFilename { path: PathBuf },
+    /// Read an EXIF capture date from a JPEG or TIFF image.
+    ExifDate { path: PathBuf },
 }
 
 fn main() -> Result<()> {
@@ -69,6 +72,12 @@ fn main() -> Result<()> {
             match filename::parse_timestamp_from_filename(&path) {
                 Some(timestamp) => println!("{}", timestamp.to_rfc3339()),
                 None => anyhow::bail!("no valid capture date found in {}", path.display()),
+            }
+        }
+        Some(Command::ExifDate { path }) => {
+            match exif::capture_datetime(&path) {
+                Some(timestamp) => println!("{}", timestamp.to_rfc3339()),
+                None => anyhow::bail!("no EXIF capture date found in {}", path.display()),
             }
         }
         None => {
