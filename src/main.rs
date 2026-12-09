@@ -74,12 +74,10 @@ fn main() -> Result<()> {
                 None => anyhow::bail!("no valid capture date found in {}", path.display()),
             }
         }
-        Some(Command::ExifDate { path }) => {
-            match exif::capture_datetime(&path) {
-                Some(timestamp) => println!("{}", timestamp.to_rfc3339()),
-                None => anyhow::bail!("no EXIF capture date found in {}", path.display()),
-            }
-        }
+        Some(Command::ExifDate { path }) => match exif::capture_datetime(&path) {
+            Some(timestamp) => println!("{}", timestamp.to_rfc3339()),
+            None => anyhow::bail!("no EXIF capture date found in {}", path.display()),
+        },
         None => {
             println!("Photon-rs foundation. Run 'photon --help' to see available commands.");
         }
