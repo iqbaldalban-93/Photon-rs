@@ -94,7 +94,6 @@ pub fn parse_commit_response(response: &[u8]) -> Result<String, ProtoError> {
     Ok(String::new())
 }
 
-
 pub const CREATE_ALBUM_ENDPOINT: &str =
     "https://photosdata-pa.googleapis.com/6439526531001121323/8386163679468898444";
 pub const ADD_MEDIA_TO_ALBUM_ENDPOINT: &str =
@@ -159,20 +158,25 @@ pub fn parse_create_album_response(response: &[u8]) -> Result<String, ProtoError
 mod tests {
     use super::*;
 
-
     #[test]
     fn create_album_request_matches_go_field_layout() {
         let keys = vec!["media-one".to_owned(), "media-two".to_owned()];
-        let request = Message::parse(&create_album_request("Holiday", &keys, 1_700_000_000)).unwrap();
+        let request =
+            Message::parse(&create_album_request("Holiday", &keys, 1_700_000_000)).unwrap();
         assert_eq!(request.string(1), Some("Holiday"));
         assert_eq!(request.varint(2), Some(1_700_000_000));
         assert_eq!(request.varint(3), Some(1));
         let items: Vec<_> = request.repeated(4).collect();
         assert_eq!(items.len(), 2);
         for (item, expected) in items.iter().zip(keys.iter()) {
-            let Value::Bytes(bytes) = item else { panic!("album item must be a message"); };
+            let Value::Bytes(bytes) = item else {
+                panic!("album item must be a message");
+            };
             let wrapper = Message::parse(bytes).unwrap();
-            assert_eq!(wrapper.nested(1).unwrap().unwrap().string(1), Some(expected));
+            assert_eq!(
+                wrapper.nested(1).unwrap().unwrap().string(1),
+                Some(expected)
+            );
         }
         assert!(request.nested(6).unwrap().is_some());
         assert_eq!(request.nested(7).unwrap().unwrap().varint(1), Some(3));
@@ -186,7 +190,8 @@ mod tests {
     fn add_and_remove_album_requests_match_go_field_layout() {
         let keys = vec!["media-one".to_owned(), "media-two".to_owned()];
         for (remove, action) in [(false, 2), (true, 1)] {
-            let request = Message::parse(&album_media_request("album-key", &keys, 123, remove)).unwrap();
+            let request =
+                Message::parse(&album_media_request("album-key", &keys, 123, remove)).unwrap();
             assert_eq!(request.string(2), Some("album-key"));
             assert_eq!(request.repeated(1).count(), 2);
             assert_eq!(request.nested(5).unwrap().unwrap().varint(1), Some(action));
@@ -198,7 +203,10 @@ mod tests {
     fn parses_create_album_key() {
         let mut response = Builder::new();
         response.message(1, |album| album.string(1, "AF1Qip-album"));
-        assert_eq!(parse_create_album_response(&response.finish()).unwrap(), "AF1Qip-album");
+        assert_eq!(
+            parse_create_album_response(&response.finish()).unwrap(),
+            "AF1Qip-album"
+        );
         assert_eq!(parse_create_album_response(&[]).unwrap(), "");
     }
 
