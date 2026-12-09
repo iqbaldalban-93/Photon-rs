@@ -23,7 +23,7 @@ A Rust rewrite of [Photon](https://github.com/iqbaldalban-93/Photon), an unoffic
 | `photon-console` | Ratatui terminal interface |
 | `photon-web` | Optional browser library |
 
-The current foundation includes media discovery (including signature checks for ambiguous video extensions) and a validated TOML configuration model. The original Go YAML config is not yet migrated. Features are being ported incrementally; see [PORTING.md](docs/PORTING.md).
+The current foundation includes media discovery (including signature checks for ambiguous video extensions), validated TOML configuration, first-load import of the original Go YAML `Photon.config` (the source file is preserved), and filename capture-date parsing. EXIF metadata extraction and the Google Photos workflows are not implemented yet. Features are being ported incrementally; see [PORTING.md](docs/PORTING.md).
 
 ## Build
 
@@ -33,7 +33,7 @@ Requires a stable Rust toolchain.
 cargo build
 cargo test
 cargo run -- --help
-cargo run -- scan ./photos --recursive
+cargo run -- scan ./photos --recursive\ncargo run -- config-init\ncargo run -- config-show\ncargo run -- date-from-filename ./photos/IMG_20240102_030405.jpg
 ```
 
 ## Supported media extensions
