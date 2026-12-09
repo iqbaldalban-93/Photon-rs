@@ -110,6 +110,30 @@ impl HistoryStore {
         Ok(())
     }
 
+    /// Import the legacy single-account Go history table without dropping it.
+    /// Repeated calls are safe because the v2 primary key ignores duplicates.
+    pub fn import_legacy_uploads(&self, account: &str) -> Result<u64> {
+        if account.trim().is_empty() {
+            return Ok(0);
+        }
+        let connection = self.connection.lock().map_err(|_| anyhow::anyhow!("history lock poisoned"))?;
+        let exists: bool = connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'uploads')",
+            [],
+            |row| row.get(0),
+        )?;
+        if !exists {
+            return Ok(0);
+        }
+        let imported = connection.execute(
+            "INSERT OR IGNORE INTO uploads_v2
+             (account, path, size, mtime, sha1, media_key, uploaded_at, fresh)
+             SELECT ?1, path, size, mtime, sha1, media_key, uploaded_at, 1 FROM uploads",
+            [account],
+        )?;
+        Ok(imported as u64)
+    }
+
     pub fn count(&self) -> Result<i64> {
         let connection = self.connection.lock().map_err(|_| anyhow::anyhow!("history lock poisoned"))?;
         connection
@@ -197,6 +221,46 @@ mod tests {
             Some(fresh)
         );
         assert_eq!(store.count().unwrap(), 1);
+    }
+
+    #[test]
+    fn imports_legacy_go_uploads_table_without_dropping_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("history.db");
+        {
+            let legacy = Connection::open(&path).unwrap();
+            legacy.execute_batch(
+                "CREATE TABLE uploads (
+                    path TEXT NOT NULL,
+                    size INTEGER NOT NULL,
+                    mtime INTEGER NOT NULL,
+                    sha1 BLOB NOT NULL,
+                    media_key TEXT NOT NULL,
+                    uploaded_at INTEGER NOT NULL
+                );
+                INSERT INTO uploads VALUES (
+                    '/photos/one.jpg', 1024, 1700000000, X'01020304',
+                    'media-key', 1700000100
+                );",
+            ).unwrap();
+        }
+        let store = HistoryStore::open(&path).unwrap();
+        assert_eq!(store.import_legacy_uploads("one@example.com").unwrap(), 1);
+        assert_eq!(store.import_legacy_uploads("one@example.com").unwrap(), 0);
+        let imported = store
+            .lookup("one@example.com", "/photos/one.jpg", 1024, 1_700_000_000)
+            .unwrap()
+            .unwrap();
+        assert_eq!(imported.media_key, "media-key");
+        assert_eq!(store.count().unwrap(), 1);
+
+        let connection = Connection::open(&path).unwrap();
+        let legacy_exists: bool = connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'uploads')",
+            [],
+            |row| row.get(0),
+        ).unwrap();
+        assert!(legacy_exists);
     }
 
     #[test]
