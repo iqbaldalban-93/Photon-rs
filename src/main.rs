@@ -3,10 +3,10 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use std::time::UNIX_EPOCH;
 
+pub mod auth;
 mod config;
 mod exif;
 mod filename;
-pub mod auth;
 pub mod fingerprint;
 pub mod google_photos;
 pub mod history;
