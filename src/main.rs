@@ -10,6 +10,7 @@ pub mod fingerprint;
 pub mod history;
 mod media;
 mod metadata;
+pub mod protox;
 pub mod upload;
 
 #[derive(Debug, Parser)]
