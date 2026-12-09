@@ -13,6 +13,7 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 - [ ] File fingerprint cache (path, size, mtime, SHA-1)
 - [x] Filename capture-date parsing (camera timestamps, date-only names, Unix milliseconds)
 - [x] EXIF capture-date extraction from JPEG/TIFF, including timezone offsets
+- [x] Config-driven upload timestamp precedence: EXIF, filename, then filesystem mtime
 
 ## Google Photos integration
 
@@ -44,7 +45,7 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 ## Verification
 
 - [x] Unit tests for configuration defaults, validation, persistence, legacy YAML migration, media detection, and filename timestamps
-- [x] Unit tests for EXIF metadata and timezone offsets
+- [x] Unit tests for EXIF metadata, timezone offsets, and upload timestamp fallback
 - [ ] Unit tests for upload history
 - [ ] Mocked HTTP tests for authentication and upload protocol
 - [ ] Integration tests for queue interruption and restart recovery
