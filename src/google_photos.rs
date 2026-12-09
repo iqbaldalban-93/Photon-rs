@@ -41,17 +41,27 @@ impl GooglePhotosClient {
         let language = language.into();
         let user_agent = format!(
             "com.google.android.apps.photos/49029607 (Linux; U; Android 9; {}; Pixel XL; Build/PQ2A.190205.001; Cronet/127.0.6510.5) (gzip)",
-            if language.is_empty() { "en_US" } else { &language }
+            if language.is_empty() {
+                "en_US"
+            } else {
+                &language
+            }
         );
         let mut builder = reqwest::Client::builder().timeout(REQUEST_TIMEOUT);
         if let Some(proxy) = proxy.filter(|value| !value.trim().is_empty()) {
             builder = builder.proxy(reqwest::Proxy::all(proxy).context("invalid HTTP proxy URL")?);
         }
-        let client = builder.build().context("create Google Photos HTTP client")?;
+        let client = builder
+            .build()
+            .context("create Google Photos HTTP client")?;
         Ok(Self {
             client,
             tokens,
-            language: if language.is_empty() { "en_US".into() } else { language },
+            language: if language.is_empty() {
+                "en_US".into()
+            } else {
+                language
+            },
             user_agent,
         })
     }
@@ -60,7 +70,11 @@ impl GooglePhotosClient {
         &self,
         request: reqwest::RequestBuilder,
     ) -> Result<reqwest::Response> {
-        let token = self.tokens.bearer_token().await.context("get Google Photos bearer token")?;
+        let token = self
+            .tokens
+            .bearer_token()
+            .await
+            .context("get Google Photos bearer token")?;
         let response = request
             .header(ACCEPT_ENCODING, "gzip")
             .header(ACCEPT_LANGUAGE, &self.language)
@@ -75,8 +89,15 @@ impl GooglePhotosClient {
         Ok(response)
     }
 
-    async fn proto_request(&self, endpoint: &str, body: Vec<u8>, extensions: bool) -> Result<Vec<u8>> {
-        let mut request = self.client.post(endpoint)
+    async fn proto_request(
+        &self,
+        endpoint: &str,
+        body: Vec<u8>,
+        extensions: bool,
+    ) -> Result<Vec<u8>> {
+        let mut request = self
+            .client
+            .post(endpoint)
             .header(CONTENT_TYPE, "application/x-protobuf")
             .body(body);
         if extensions {
@@ -99,7 +120,9 @@ impl UploadApi for GooglePhotosClient {
 
     async fn get_upload_token(&self, sha1_base64: &str, file_size: i64) -> Result<String> {
         let body = photos_protocol::upload_token_request(file_size);
-        let request = self.client.post(UPLOAD_TOKEN_ENDPOINT)
+        let request = self
+            .client
+            .post(UPLOAD_TOKEN_ENDPOINT)
             .header(CONTENT_TYPE, "application/x-protobuf")
             .header("X-Goog-Hash", format!("sha1={sha1_base64}"))
             .header("X-Upload-Content-Length", file_size.to_string())
@@ -122,10 +145,12 @@ impl UploadApi for GooglePhotosClient {
         upload_token: &str,
         progress: Option<ProgressCallback>,
     ) -> Result<Vec<u8>> {
-        let metadata = tokio::fs::metadata(path).await
+        let metadata = tokio::fs::metadata(path)
+            .await
             .with_context(|| format!("read upload file metadata: {}", path.display()))?;
         let file_size = metadata.len();
-        let file = tokio::fs::File::open(path).await
+        let file = tokio::fs::File::open(path)
+            .await
             .with_context(|| format!("open upload file: {}", path.display()))?;
         if let Some(callback) = &progress {
             callback(UploadProgress {
@@ -137,7 +162,9 @@ impl UploadApi for GooglePhotosClient {
             });
         }
         let stream = ReaderStream::new(file);
-        let request = self.client.put(UPLOAD_TOKEN_ENDPOINT)
+        let request = self
+            .client
+            .put(UPLOAD_TOKEN_ENDPOINT)
             .query(&[("upload_id", upload_token)])
             .header("Content-Length", file_size)
             .body(reqwest::Body::wrap_stream(stream));
@@ -170,7 +197,9 @@ impl UploadApi for GooglePhotosClient {
             photos_protocol::DEFAULT_MODEL,
             3,
         );
-        let response = self.proto_request(CREATE_MEDIA_ITEMS_ENDPOINT, body, true).await?;
+        let response = self
+            .proto_request(CREATE_MEDIA_ITEMS_ENDPOINT, body, true)
+            .await?;
         let media_key = photos_protocol::parse_commit_response(&response)?;
         if media_key.is_empty() {
             bail!("Google Photos did not return a media key");
