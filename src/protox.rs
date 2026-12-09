@@ -38,7 +38,9 @@ impl fmt::Display for ProtoError {
         match self {
             Self::Truncated => write!(f, "truncated Protocol Buffers message"),
             Self::InvalidFieldNumber => write!(f, "invalid Protocol Buffers field number"),
-            Self::UnsupportedWireType(wire) => write!(f, "unsupported Protocol Buffers wire type {wire}"),
+            Self::UnsupportedWireType(wire) => {
+                write!(f, "unsupported Protocol Buffers wire type {wire}")
+            }
             Self::LengthOverflow => write!(f, "Protocol Buffers field length overflow"),
         }
     }
@@ -52,7 +54,9 @@ pub struct Builder {
 }
 
 impl Builder {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
 
     pub fn varint(&mut self, number: u32, value: u64) -> &mut Self {
         self.fields.push((number, Value::Varint(value)));
@@ -68,7 +72,8 @@ impl Builder {
     }
 
     pub fn bytes(&mut self, number: u32, value: impl AsRef<[u8]>) -> &mut Self {
-        self.fields.push((number, Value::Bytes(value.as_ref().to_vec())));
+        self.fields
+            .push((number, Value::Bytes(value.as_ref().to_vec())));
         self
     }
 
@@ -114,25 +119,34 @@ impl Message {
         while !input.is_empty() {
             let tag = take_varint(&mut input)?;
             let number = u32::try_from(tag >> 3).map_err(|_| ProtoError::InvalidFieldNumber)?;
-            if number == 0 { return Err(ProtoError::InvalidFieldNumber); }
+            if number == 0 {
+                return Err(ProtoError::InvalidFieldNumber);
+            }
             let wire = (tag & 7) as u8;
             let value = match wire {
                 0 => Value::Varint(take_varint(&mut input)?),
                 1 => {
-                    if input.len() < 8 { return Err(ProtoError::Truncated); }
+                    if input.len() < 8 {
+                        return Err(ProtoError::Truncated);
+                    }
                     let (head, tail) = input.split_at(8);
                     input = tail;
                     Value::Fixed64(u64::from_le_bytes(head.try_into().expect("length checked")))
                 }
                 2 => {
-                    let length = usize::try_from(take_varint(&mut input)?).map_err(|_| ProtoError::LengthOverflow)?;
-                    if length > input.len() { return Err(ProtoError::Truncated); }
+                    let length = usize::try_from(take_varint(&mut input)?)
+                        .map_err(|_| ProtoError::LengthOverflow)?;
+                    if length > input.len() {
+                        return Err(ProtoError::Truncated);
+                    }
                     let (head, tail) = input.split_at(length);
                     input = tail;
                     Value::Bytes(head.to_vec())
                 }
                 5 => {
-                    if input.len() < 4 { return Err(ProtoError::Truncated); }
+                    if input.len() < 4 {
+                        return Err(ProtoError::Truncated);
+                    }
                     let (head, tail) = input.split_at(4);
                     input = tail;
                     Value::Fixed32(u32::from_le_bytes(head.try_into().expect("length checked")))
@@ -149,11 +163,17 @@ impl Message {
     }
 
     pub fn varint(&self, number: u32) -> Option<u64> {
-        match self.first(number)? { Value::Varint(value) => Some(*value), _ => None }
+        match self.first(number)? {
+            Value::Varint(value) => Some(*value),
+            _ => None,
+        }
     }
 
     pub fn bytes(&self, number: u32) -> Option<&[u8]> {
-        match self.first(number)? { Value::Bytes(value) => Some(value), _ => None }
+        match self.first(number)? {
+            Value::Bytes(value) => Some(value),
+            _ => None,
+        }
     }
 
     pub fn string(&self, number: u32) -> Option<&str> {
@@ -182,9 +202,13 @@ fn take_varint(input: &mut &[u8]) -> Result<u64, ProtoError> {
     for shift in (0..=63).step_by(7) {
         let byte = *input.first().ok_or(ProtoError::Truncated)?;
         *input = &input[1..];
-        if shift == 63 && byte > 1 { return Err(ProtoError::Truncated); }
+        if shift == 63 && byte > 1 {
+            return Err(ProtoError::Truncated);
+        }
         value |= u64::from(byte & 0x7f) << shift;
-        if byte < 0x80 { return Ok(value); }
+        if byte < 0x80 {
+            return Ok(value);
+        }
     }
     Err(ProtoError::Truncated)
 }
@@ -196,7 +220,12 @@ mod tests {
     #[test]
     fn encodes_and_decodes_google_photos_upload_token_request() {
         let mut builder = Builder::new();
-        builder.int(1, 2).int(2, 2).int(3, 1).int(4, 3).int(7, 123_456);
+        builder
+            .int(1, 2)
+            .int(2, 2)
+            .int(3, 1)
+            .int(4, 3)
+            .int(7, 123_456);
         let encoded = builder.finish();
         let parsed = Message::parse(&encoded).unwrap();
         assert_eq!(parsed.varint(1), Some(2));
@@ -207,11 +236,18 @@ mod tests {
     #[test]
     fn supports_nested_and_repeated_fields() {
         let mut builder = Builder::new();
-        builder.message(1, |nested| { nested.bytes(1, [1, 2, 3]); });
-        builder.message(1, |nested| { nested.string(2, "second"); });
+        builder.message(1, |nested| {
+            nested.bytes(1, [1, 2, 3]);
+        });
+        builder.message(1, |nested| {
+            nested.string(2, "second");
+        });
         let parsed = Message::parse(&builder.finish()).unwrap();
         assert_eq!(parsed.repeated(1).count(), 2);
-        assert_eq!(parsed.nested(1).unwrap().unwrap().bytes(1), Some(&[1, 2, 3][..]));
+        assert_eq!(
+            parsed.nested(1).unwrap().unwrap().bytes(1),
+            Some(&[1, 2, 3][..])
+        );
     }
 
     #[test]
@@ -226,9 +262,18 @@ mod tests {
 
     #[test]
     fn rejects_truncated_and_invalid_messages() {
-        assert_eq!(Message::parse(&[0x0a, 0x05, 1]).unwrap_err(), ProtoError::Truncated);
-        assert_eq!(Message::parse(&[0x00]).unwrap_err(), ProtoError::InvalidFieldNumber);
-        assert_eq!(Message::parse(&[0x0e]).unwrap_err(), ProtoError::UnsupportedWireType(6));
+        assert_eq!(
+            Message::parse(&[0x0a, 0x05, 1]).unwrap_err(),
+            ProtoError::Truncated
+        );
+        assert_eq!(
+            Message::parse(&[0x00]).unwrap_err(),
+            ProtoError::InvalidFieldNumber
+        );
+        assert_eq!(
+            Message::parse(&[0x0e]).unwrap_err(),
+            ProtoError::UnsupportedWireType(6)
+        );
     }
 
     #[test]
