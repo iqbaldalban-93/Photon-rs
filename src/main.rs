@@ -181,8 +181,14 @@ fn main() -> Result<()> {
             for _ in 0..workers {
                 if let Some(file) = pending.next() {
                     spawn_upload_task(
-                        &mut tasks, pipeline.clone(), file, account.clone(), settings.clone(),
-                        always_deduplicate, cancellation.clone(), Some(progress.clone()),
+                        &mut tasks,
+                        pipeline.clone(),
+                        file,
+                        account.clone(),
+                        settings.clone(),
+                        always_deduplicate,
+                        cancellation.clone(),
+                        Some(progress.clone()),
                     );
                 }
             }
@@ -211,8 +217,14 @@ fn main() -> Result<()> {
                 if !cancellation.is_cancelled() {
                     if let Some(file) = pending.next() {
                         spawn_upload_task(
-                            &mut tasks, pipeline.clone(), file, account.clone(), settings.clone(),
-                            always_deduplicate, cancellation.clone(), Some(progress.clone()),
+                            &mut tasks,
+                            pipeline.clone(),
+                            file,
+                            account.clone(),
+                            settings.clone(),
+                            always_deduplicate,
+                            cancellation.clone(),
+                            Some(progress.clone()),
                         );
                     }
                 }
@@ -223,7 +235,11 @@ fn main() -> Result<()> {
                 "Complete: {uploaded} uploaded, {duplicates} already in library, {skipped} not started."
             );
             if !failures.is_empty() {
-                anyhow::bail!("{} upload(s) failed:\n{}", failures.len(), failures.join("\n"));
+                anyhow::bail!(
+                    "{} upload(s) failed:\n{}",
+                    failures.len(),
+                    failures.join("\n")
+                );
             }
             if cancellation.is_cancelled() {
                 anyhow::bail!("upload cancelled");
