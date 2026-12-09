@@ -105,9 +105,15 @@ impl UploadApi for GooglePhotosClient {
             .header("X-Upload-Content-Length", file_size.to_string())
             .body(body);
         let response = self.authenticated_request(request).await?;
-        ensure_success(response).await?;
-        let token = response_token_placeholder();
-        token
+        let response = ensure_success(response).await?;
+        let token = response
+            .headers()
+            .get("X-GUploader-UploadID")
+            .context("Google Photos response missing X-GUploader-UploadID")?
+            .to_str()
+            .context("Google Photos returned an invalid upload token header")?
+            .to_owned();
+        Ok(token)
     }
 
     async fn upload_file(
@@ -186,6 +192,3 @@ async fn read_success(response: reqwest::Response) -> Result<Vec<u8>> {
     Ok(ensure_success(response).await?.bytes().await?.to_vec())
 }
 
-fn response_token_placeholder() -> Result<String> {
-    bail!("internal error: upload token response header was not read")
-}
