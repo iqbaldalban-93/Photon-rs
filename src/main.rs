@@ -283,7 +283,10 @@ async fn main() -> Result<()> {
                 }
             }
         }
-        Some(Command::RenameAlbum { album_key, new_name }) => {
+        Some(Command::RenameAlbum {
+            album_key,
+            new_name,
+        }) => {
             let settings = config::load(&config::config_path()?)?;
             let client = google_photos::GooglePhotosClient::from_config(&settings, "en_US")?;
             client.rename_album(&album_key, &new_name).await?;
@@ -295,7 +298,10 @@ async fn main() -> Result<()> {
             client.delete_album(&album_key).await?;
             println!("Deleted album {album_key}");
         }
-        Some(Command::AddToAlbum { album_key, media_keys }) => {
+        Some(Command::AddToAlbum {
+            album_key,
+            media_keys,
+        }) => {
             let settings = config::load(&config::config_path()?)?;
             let client = google_photos::GooglePhotosClient::from_config(&settings, "en_US")?;
             for keys in media_keys.chunks(albums::ALBUM_BATCH_SIZE) {
@@ -303,13 +309,19 @@ async fn main() -> Result<()> {
             }
             println!("Added {} item(s) to album {album_key}", media_keys.len());
         }
-        Some(Command::RemoveFromAlbum { album_key, media_keys }) => {
+        Some(Command::RemoveFromAlbum {
+            album_key,
+            media_keys,
+        }) => {
             let settings = config::load(&config::config_path()?)?;
             let client = google_photos::GooglePhotosClient::from_config(&settings, "en_US")?;
             for keys in media_keys.chunks(albums::ALBUM_BATCH_SIZE) {
                 client.remove_media_from_album(&album_key, keys).await?;
             }
-            println!("Removed {} item(s) from album {album_key}", media_keys.len());
+            println!(
+                "Removed {} item(s) from album {album_key}",
+                media_keys.len()
+            );
         }
         Some(Command::ListAlbums) => {
             let settings = config::load(&config::config_path()?)?;
