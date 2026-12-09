@@ -87,7 +87,7 @@ impl Builder {
         fields.sort_by_key(|(number, _)| *number);
         let mut out = Vec::new();
         for (number, value) in fields {
-            let wire = match value {
+            let wire = match &value {
                 Value::Varint(_) => 0,
                 Value::Fixed64(_) => 1,
                 Value::Bytes(_) => 2,
