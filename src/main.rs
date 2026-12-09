@@ -11,6 +11,7 @@ pub mod history;
 mod media;
 mod metadata;
 pub mod protox;
+pub mod photos_protocol;
 pub mod upload;
 
 #[derive(Debug, Parser)]
