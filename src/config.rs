@@ -1,6 +1,7 @@
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 const MAX_UPLOAD_THREADS: u8 = 32;
@@ -93,6 +94,25 @@ pub struct SavedAlbum {
 }
 
 impl Config {
+    /// Replace stored account secrets with the redacted account summary used by the Go app.
+    pub fn redact_credentials(&mut self) {
+        self.credentials = self.credentials.iter().filter_map(|credential| {
+            let values: std::collections::HashMap<String, String> =
+                url::form_urlencoded::parse(credential.as_bytes())
+                    .map(|(key, value)| (key.into_owned(), value.into_owned()))
+                    .collect();
+            let email = values.get("Email")?;
+            let mut redacted = url::form_urlencoded::Serializer::new(String::new())
+                .append_pair("Email", email);
+            for key in ["token_binding_alias", "assertion_jwt", "check_tb_upgrade_eligible"] {
+                if values.get(key).is_some_and(|value| !value.is_empty()) {
+                    redacted.append_pair(key, "1");
+                }
+            }
+            Some(redacted.finish())
+        }).collect();
+    }
+
     /// Return the serialized credential matching the selected account email.
     pub fn selected_credential(&self) -> Option<&str> {
         self.credentials.iter().find_map(|credential| {
@@ -159,8 +179,21 @@ pub fn save(path: &Path, config: &Config) -> Result<()> {
         .context("config path has no filename")?
         .to_string_lossy();
     let temporary = parent.join(format!(".{file_name}.tmp"));
-    fs::write(&temporary, contents)
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options
+        .open(&temporary)
+        .with_context(|| format!("failed to open temporary config {}", temporary.display()))?;
+    file.write_all(contents.as_bytes())
         .with_context(|| format!("failed to write temporary config {}", temporary.display()))?;
+    file.sync_all()
+        .with_context(|| format!("failed to sync temporary config {}", temporary.display()))?;
+    drop(file);
     if let Err(error) = fs::rename(&temporary, path) {
         let _ = fs::remove_file(&temporary);
         return Err(error).with_context(|| format!("failed to replace config {}", path.display()));
@@ -171,6 +204,33 @@ pub fn save(path: &Path, config: &Config) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn redaction_never_exposes_account_tokens() {
+        let mut config = Config {
+            credentials: vec![
+                "Email=user%40example.com&Token=very-secret&androidId=device-secret&app=photos&token_binding_alias=private-alias".into(),
+            ],
+            ..Config::default()
+        };
+        config.redact_credentials();
+        assert_eq!(
+            config.credentials,
+            vec!["Email=user%40example.com&token_binding_alias=1"]
+        );
+        assert!(!config.credentials[0].contains("very-secret"));
+        assert!(!config.credentials[0].contains("device-secret"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn config_file_is_written_with_owner_only_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Photon.toml");
+        save(&path, &Config::default()).unwrap();
+        assert_eq!(fs::metadata(path).unwrap().permissions().mode() & 0o777, 0o600);
+    }
 
     #[test]
     fn selected_credential_matches_email_case_insensitively() {
