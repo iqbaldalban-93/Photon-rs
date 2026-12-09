@@ -107,7 +107,9 @@ pub fn create_album_request(album_name: &str, media_keys: &[String], timestamp: 
     request.int(3, 1);
     for key in media_keys {
         request.message(4, |item| {
-            item.message(1, |media| media.string(1, key));
+            item.message(1, |media| {
+                media.string(1, key);
+            });
         });
     }
     request.message(6, |_| {});
@@ -175,7 +177,7 @@ mod tests {
             let wrapper = Message::parse(bytes).unwrap();
             assert_eq!(
                 wrapper.nested(1).unwrap().unwrap().string(1),
-                Some(expected)
+                Some(expected.as_str())
             );
         }
         assert!(request.nested(6).unwrap().is_some());
@@ -202,7 +204,9 @@ mod tests {
     #[test]
     fn parses_create_album_key() {
         let mut response = Builder::new();
-        response.message(1, |album| album.string(1, "AF1Qip-album"));
+        response.message(1, |album| {
+            album.string(1, "AF1Qip-album");
+        });
         assert_eq!(
             parse_create_album_response(&response.finish()).unwrap(),
             "AF1Qip-album"
