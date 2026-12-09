@@ -1,4 +1,3 @@
-
 pub const ALBUM_BATCH_SIZE: usize = 500;
 pub const ALBUM_LIMIT: usize = 20_000;
 
