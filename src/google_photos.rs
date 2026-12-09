@@ -22,7 +22,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
 #[async_trait]
 pub trait AccessTokenProvider: Send + Sync {
     async fn bearer_token(&self) -> Result<String>;
-    fn invalidate(&self);
+    async fn invalidate(&self);
 }
 
 pub struct GooglePhotosClient {
@@ -84,7 +84,7 @@ impl GooglePhotosClient {
             .await
             .context("Google Photos request failed")?;
         if response.status() == reqwest::StatusCode::UNAUTHORIZED {
-            self.tokens.invalidate();
+            self.tokens.invalidate().await;
         }
         Ok(response)
     }
