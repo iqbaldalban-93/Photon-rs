@@ -80,7 +80,8 @@ fn main() -> Result<()> {
         }
         Some(Command::ConfigShow) => {
             let path = config::config_path()?;
-            let settings = config::load(&path)?;
+            let mut settings = config::load(&path)?;
+            settings.redact_credentials();
             print!("{}", toml::to_string_pretty(&settings)?);
         }
         Some(Command::DateFromFilename { path }) => {
