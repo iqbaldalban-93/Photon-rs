@@ -26,7 +26,8 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 - [x] Minimal Protocol Buffers wire codec for Google Photos API request/response payloads
 - [ ] Resumable upload-token / media transfer / commit pipeline
 - [ ] Duplicate detection by remote hash
-- [ ] Album listing and selection
+- [ ] Album listing request and selection
+- [x] Parse album metadata from Google Photos library-state responses
 - [x] Album creation, add/remove/rename/delete requests, and response parsing
 - [x] Album batching planner (500 items/request, 20,000 items/album) with split-name behavior
 
