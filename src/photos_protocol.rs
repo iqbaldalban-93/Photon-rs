@@ -343,7 +343,6 @@ pub fn library_state_request() -> Vec<u8> {
     [top1, top2].concat()
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
