@@ -50,13 +50,16 @@ enum Command {
     ExifDate { path: PathBuf },
     /// Resolve the upload timestamp using configured EXIF/filename preferences.
     ResolveDate { path: PathBuf },
+    /// List albums from the selected Google Photos account.
+    ListAlbums,
     /// Print the number of upload-history records stored locally.
     HistoryCount,
     /// Calculate a file's SHA-1 fingerprint and upload hash.
     Fingerprint { path: PathBuf },
 }
 
-fn main() -> Result<()> {
+#[tokio::main]
+async fn main() -> Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
@@ -104,6 +107,15 @@ fn main() -> Result<()> {
             let config = config::load(&config::config_path()?)?;
             let timestamp = metadata::resolve_upload_timestamp(&path, modified_unix, &config);
             println!("{timestamp}");
+        }
+        Some(Command::ListAlbums) => {
+            let settings = config::load(&config::config_path()?)?;
+            let client = google_photos::GooglePhotosClient::from_config(&settings, "en_US")?;
+            let albums = client.list_albums().await?;
+            println!("Found {} album(s):", albums.len());
+            for album in albums {
+                println!("{}\t{}\t{}", album.key, album.item_count, album.name);
+            }
         }
         Some(Command::HistoryCount) => {
             let settings = config::load(&config::config_path()?)?;
