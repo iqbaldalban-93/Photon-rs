@@ -98,6 +98,25 @@ pub const CREATE_ALBUM_ENDPOINT: &str =
     "https://photosdata-pa.googleapis.com/6439526531001121323/8386163679468898444";
 pub const ADD_MEDIA_TO_ALBUM_ENDPOINT: &str =
     "https://photosdata-pa.googleapis.com/6439526531001121323/484917746253879292";
+pub const DELETE_ALBUM_ENDPOINT: &str =
+    "https://photosdata-pa.googleapis.com/6439526531001121323/11165707358190966680";
+pub const RENAME_ALBUM_ENDPOINT: &str =
+    "https://photosdata-pa.googleapis.com/6439526531001121323/16466587394238175348";
+
+pub fn delete_album_request(album_key: &str) -> Vec<u8> {
+    let mut request = Builder::new();
+    request.string(1, album_key);
+    request.finish()
+}
+
+pub fn rename_album_request(album_key: &str, new_name: &str) -> Vec<u8> {
+    let mut request = Builder::new();
+    request.string(1, album_key);
+    request.string(2, new_name);
+    request.int(3, 1);
+    request.finish()
+}
+
 
 /// Build the private Photos API request that creates an album with initial media.
 pub fn create_album_request(album_name: &str, media_keys: &[String], timestamp: i64) -> Vec<u8> {
@@ -159,6 +178,18 @@ pub fn parse_create_album_response(response: &[u8]) -> Result<String, ProtoError
 #[cfg(test)]
 mod tests {
     use super::*;
+
+
+    #[test]
+    fn delete_and_rename_album_requests_match_go_layout() {
+        let delete = Message::parse(&delete_album_request("album-key")).unwrap();
+        assert_eq!(delete.string(1), Some("album-key"));
+
+        let rename = Message::parse(&rename_album_request("album-key", "New name")).unwrap();
+        assert_eq!(rename.string(1), Some("album-key"));
+        assert_eq!(rename.string(2), Some("New name"));
+        assert_eq!(rename.varint(3), Some(1));
+    }
 
     #[test]
     fn create_album_request_matches_go_field_layout() {
