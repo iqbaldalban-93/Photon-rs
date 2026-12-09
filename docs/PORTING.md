@@ -10,7 +10,8 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 - [x] Import legacy Go YAML `Photon.config` into TOML on first load (source file preserved)
 - [ ] Portable data directory and full Go data-directory migration
 - [x] SQLite upload-history v2 schema, account-scoped lookup/record/count/clear, and legacy single-account Go table import (source table preserved)
-- [ ] File fingerprint cache (path, size, mtime, SHA-1)
+- [x] SHA-1 file fingerprinting (canonical path, size, mtime, content hash)
+- [ ] Persistent fingerprint cache and hash reuse
 - [x] Filename capture-date parsing (camera timestamps, date-only names, Unix milliseconds)
 - [x] EXIF capture-date extraction from JPEG/TIFF, including timezone offsets
 - [x] Config-driven upload timestamp precedence: EXIF, filename, then filesystem mtime
