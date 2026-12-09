@@ -1,4 +1,5 @@
 name: Rust CI
+# CI runs on pushes and pull requests targeting main.
 
 on:
   push:
