@@ -18,10 +18,11 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 
 ## Google Photos integration
 
-- [ ] Authentication flows and secure credential storage
+- [ ] OAuth cookie exchange / account onboarding and secure credential storage
+- [x] Bearer-token refresh/cache for imported credentials, expiry skew, and 401 invalidation (token-binding aliases explicitly rejected until ported)
 - [ ] Account selection and multiple credentials
 - [x] HTTP transport for hash check, upload-token request, streamed media transfer, and commit; proxy support and injectable bearer-token provider
-- [ ] Authentication flows, token refresh, and API error classification
+- [ ] Token-binding cryptography and full auth error coverage
 - [x] Minimal Protocol Buffers wire codec for Google Photos API request/response payloads
 - [ ] Resumable upload-token / media transfer / commit pipeline
 - [ ] Duplicate detection by remote hash
