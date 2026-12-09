@@ -205,6 +205,26 @@ mod tests {
     }
 
     #[test]
+    fn migrates_legacy_go_yaml_config_without_deleting_source() {
+        let dir = tempfile::tempdir().unwrap();
+        let legacy = dir.path().join("Photon.config");
+        let current = dir.path().join("Photon.toml");
+        fs::write(
+            &legacy,
+            "recursive: true\nupload_threads: 7\nnotify_on_complete: false\n",
+        )
+        .unwrap();
+
+        let config = load(&current).unwrap();
+        assert!(config.recursive);
+        assert_eq!(config.upload_threads, 7);
+        assert!(!config.notify_on_complete);
+        assert!(legacy.exists());
+        assert!(current.exists());
+        assert_eq!(load(&current).unwrap(), config);
+    }
+
+    #[test]
     fn older_partial_config_uses_defaults_for_new_fields() {
         let config: Config = toml::from_str("recursive = true\nupload_threads = 5\n").unwrap();
         assert!(config.recursive);
