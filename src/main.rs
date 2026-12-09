@@ -1,7 +1,9 @@
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::UNIX_EPOCH;
+use tokio_util::sync::CancellationToken;
 
 pub mod albums;
 pub mod auth;
@@ -50,6 +52,17 @@ enum Command {
     ExifDate { path: PathBuf },
     /// Resolve the upload timestamp using configured EXIF/filename preferences.
     ResolveDate { path: PathBuf },
+    /// Upload a media file or directory to the selected Google Photos account.
+    Upload {
+        /// File or directory to upload.
+        path: PathBuf,
+        /// Recursively inspect subdirectories.
+        #[arg(short, long)]
+        recursive: bool,
+        /// Check Google Photos for duplicates even when force_upload is enabled.
+        #[arg(long)]
+        always_deduplicate: bool,
+    },
     /// List albums from the selected Google Photos account.
     ListAlbums,
     /// Print the number of upload-history records stored locally.
@@ -107,6 +120,49 @@ async fn main() -> Result<()> {
             let config = config::load(&config::config_path()?)?;
             let timestamp = metadata::resolve_upload_timestamp(&path, modified_unix, &config);
             println!("{timestamp}");
+        }
+        Some(Command::Upload {
+            path,
+            recursive,
+            always_deduplicate,
+        }) => {
+            let settings = config::load(&config::config_path()?)?;
+            let account = settings.selected.clone();
+            let client = google_photos::GooglePhotosClient::from_config(&settings, "en_US")?;
+            let api: Arc<dyn upload::UploadApi> = Arc::new(client);
+            let store = Arc::new(history::HistoryStore::open(&history::default_history_path()?)?);
+            if settings.credentials.len() == 1 && !account.is_empty() {
+                store.import_legacy_uploads(&account)?;
+            }
+            let pipeline = upload::UploadPipeline::new(api, store);
+            let files = media::discover(&path, recursive || settings.recursive)?;
+            println!("Found {} supported media file(s).", files.len());
+            let cancellation = CancellationToken::new();
+            let progress: upload::ProgressCallback = Arc::new(|event| {
+                eprintln!("[{}] {}", event.phase, event.message);
+            });
+            let mut uploaded = 0usize;
+            let mut duplicates = 0usize;
+            for file in files {
+                println!("Processing {}", file.display());
+                let outcome = pipeline
+                    .upload(
+                        &file,
+                        &account,
+                        &settings,
+                        always_deduplicate,
+                        &cancellation,
+                        Some(progress.clone()),
+                    )
+                    .await?;
+                if outcome.uploaded {
+                    uploaded += 1;
+                } else if outcome.already_in_library {
+                    duplicates += 1;
+                }
+                println!("Media key: {}", outcome.media_key);
+            }
+            println!("Complete: {uploaded} uploaded, {duplicates} already in library.");
         }
         Some(Command::ListAlbums) => {
             let settings = config::load(&config::config_path()?)?;
