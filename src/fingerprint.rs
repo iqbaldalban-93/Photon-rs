@@ -16,7 +16,8 @@ pub struct FileFingerprint {
 }
 
 impl FileFingerprint {
-    pub fn calculate(path: &Path) -> Result<Self> {
+    /// Return the stable history key without reading the file contents.
+    pub fn identity(path: &Path) -> Result<(PathBuf, i64, i64)> {
         let metadata =
             fs::metadata(path).with_context(|| format!("failed to stat {}", path.display()))?;
         if !metadata.is_file() {
@@ -38,26 +39,41 @@ impl FileFingerprint {
         if cfg!(any(target_os = "windows", target_os = "macos")) {
             canonical_path = PathBuf::from(canonical_path.to_string_lossy().to_lowercase());
         }
+        Ok((canonical_path, size, mtime))
+    }
 
-        let mut file =
-            File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
-        let mut hasher = Sha1::new();
-        let mut buffer = [0u8; 64 * 1024];
-        loop {
-            let count = file
-                .read(&mut buffer)
-                .with_context(|| format!("failed to read {}", path.display()))?;
-            if count == 0 {
-                break;
+    pub fn calculate(path: &Path) -> Result<Self> {
+        Self::calculate_with_cached_sha1(path, None)
+    }
+
+    /// Reuse a previously verified SHA-1 for an unchanged file identity.
+    /// Invalid or absent cache values fall back to hashing the file.
+    pub fn calculate_with_cached_sha1(path: &Path, cached_sha1: Option<&[u8]>) -> Result<Self> {
+        let (canonical_path, size, mtime) = Self::identity(path)?;
+        let sha1 = if let Some(cached) = cached_sha1.filter(|value| value.len() == 20) {
+            cached.to_vec()
+        } else {
+            let mut file =
+                File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
+            let mut hasher = Sha1::new();
+            let mut buffer = [0u8; 64 * 1024];
+            loop {
+                let count = file
+                    .read(&mut buffer)
+                    .with_context(|| format!("failed to read {}", path.display()))?;
+                if count == 0 {
+                    break;
+                }
+                hasher.update(&buffer[..count]);
             }
-            hasher.update(&buffer[..count]);
-        }
+            hasher.finalize().to_vec()
+        };
 
         Ok(Self {
             canonical_path,
             size,
             mtime,
-            sha1: hasher.finalize().to_vec(),
+            sha1,
         })
     }
 
@@ -67,21 +83,8 @@ impl FileFingerprint {
 
     /// Detect a file that changed after it was scanned or hashed.
     pub fn still_matches(&self, path: &Path) -> Result<bool> {
-        let metadata =
-            fs::metadata(path).with_context(|| format!("failed to stat {}", path.display()))?;
-        let modified = metadata
-            .modified()
-            .with_context(|| format!("failed to read modification time for {}", path.display()))?;
-        let mtime = i64::try_from(
-            modified
-                .duration_since(UNIX_EPOCH)
-                .context("file modification time predates Unix epoch")?
-                .as_secs(),
-        )
-        .context("file modification time is out of range")?;
-        Ok(metadata.is_file()
-            && i64::try_from(metadata.len()).ok() == Some(self.size)
-            && mtime == self.mtime)
+        let (canonical_path, size, mtime) = Self::identity(path)?;
+        Ok(canonical_path == self.canonical_path && size == self.size && mtime == self.mtime)
     }
 }
 
@@ -107,6 +110,19 @@ mod tests {
         );
         assert_eq!(fingerprint.sha1_base64(), "qZk+NkcGgWq6PiVxeFDCbJzQ2J0=");
         assert_eq!(fingerprint.size, 3);
+    }
+
+    #[test]
+    fn reuses_only_a_sha1_sized_cached_fingerprint() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sample.txt");
+        fs::write(&path, b"abc").unwrap();
+        let expected = FileFingerprint::calculate(&path).unwrap();
+        let cached = FileFingerprint::calculate_with_cached_sha1(&path, Some(&expected.sha1)).unwrap();
+        assert_eq!(cached, expected);
+
+        let invalid = FileFingerprint::calculate_with_cached_sha1(&path, Some(&[1, 2, 3])).unwrap();
+        assert_eq!(invalid, expected);
     }
 
     #[test]
