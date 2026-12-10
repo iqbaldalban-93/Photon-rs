@@ -118,10 +118,12 @@ mod tests {
         let path = dir.path().join("sample.txt");
         fs::write(&path, b"abc").unwrap();
         let expected = FileFingerprint::calculate(&path).unwrap();
-        let cached = FileFingerprint::calculate_with_cached_sha1(&path, Some(&expected.sha1)).unwrap();
+        let cached =
+            FileFingerprint::calculate_with_cached_sha1(&path, Some(&expected.sha1)).unwrap();
         assert_eq!(cached, expected);
 
-        let invalid = FileFingerprint::calculate_with_cached_sha1(&path, Some(&[1, 2, 3])).unwrap();
+        let invalid =
+            FileFingerprint::calculate_with_cached_sha1(&path, Some(&[1, 2, 3])).unwrap();
         assert_eq!(invalid, expected);
     }
 
