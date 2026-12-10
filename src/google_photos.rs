@@ -4,6 +4,7 @@ use crate::photos_protocol;
 use crate::upload::{ProgressCallback, UploadApi, UploadProgress};
 use anyhow::{Context, Result, bail};
 use async_trait::async_trait;
+use futures_util::StreamExt;
 use reqwest::header::{ACCEPT_ENCODING, ACCEPT_LANGUAGE, AUTHORIZATION, CONTENT_TYPE, USER_AGENT};
 use std::path::Path;
 use std::sync::Arc;
@@ -265,7 +266,23 @@ impl UploadApi for GooglePhotosClient {
                 attempt: 1,
             });
         }
-        let stream = ReaderStream::new(file);
+        let progress_callback = progress.clone();
+        let mut bytes_uploaded = 0_u64;
+        let stream = ReaderStream::new(file).map(move |chunk| {
+            if let Ok(bytes) = &chunk {
+                bytes_uploaded = bytes_uploaded.saturating_add(bytes.len() as u64);
+                if let Some(callback) = &progress_callback {
+                    callback(UploadProgress {
+                        phase: "uploading".into(),
+                        message: "Uploading media bytes".into(),
+                        bytes_uploaded: bytes_uploaded.min(file_size),
+                        bytes_total: file_size,
+                        attempt: 1,
+                    });
+                }
+            }
+            chunk
+        });
         let request = self
             .client
             .put(UPLOAD_TOKEN_ENDPOINT)
