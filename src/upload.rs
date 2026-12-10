@@ -78,18 +78,30 @@ impl UploadPipeline {
             0,
             0,
         );
-        let fingerprint = FileFingerprint::calculate(path)?;
+        let (identity_path, identity_size, identity_mtime) = FileFingerprint::identity(path)?;
+        let cached_record = self.history.lookup(
+            account,
+            &identity_path.to_string_lossy(),
+            identity_size,
+            identity_mtime,
+        )?;
+        let cached_sha1 = cached_record.as_ref().map(|record| record.sha1.as_slice());
+        let mut fingerprint = FileFingerprint::calculate_with_cached_sha1(path, cached_sha1)?;
+        // If the file changed between the cache lookup and fingerprint creation,
+        // discard the cached digest and hash the current contents instead.
+        if fingerprint.canonical_path != identity_path
+            || fingerprint.size != identity_size
+            || fingerprint.mtime != identity_mtime
+        {
+            fingerprint = FileFingerprint::calculate(path)?;
+        }
         let file_size = u64::try_from(fingerprint.size).context("negative file size")?;
         let canonical_path = fingerprint.canonical_path.to_string_lossy().into_owned();
         let should_deduplicate = always_deduplicate || !config.force_upload;
 
         if should_deduplicate {
-            if let Some(record) = self.history.lookup(
-                account,
-                &canonical_path,
-                fingerprint.size,
-                fingerprint.mtime,
-            )? && !record.media_key.is_empty()
+            if let Some(record) = cached_record.as_ref()
+                && !record.media_key.is_empty()
                 && !config.delete_from_host
             {
                 emit(
@@ -101,7 +113,7 @@ impl UploadPipeline {
                     0,
                 );
                 return Ok(UploadOutcome {
-                    media_key: record.media_key,
+                    media_key: record.media_key.clone(),
                     already_in_library: true,
                     uploaded: false,
                 });
