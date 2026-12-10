@@ -79,21 +79,27 @@ impl UploadPipeline {
             0,
         );
         let (identity_path, identity_size, identity_mtime) = FileFingerprint::identity(path)?;
-        let cached_record = self.history.lookup(
+        let mut cached_record = self.history.lookup(
             account,
             &identity_path.to_string_lossy(),
             identity_size,
             identity_mtime,
         )?;
-        let cached_sha1 = cached_record.as_ref().map(|record| record.sha1.as_slice());
-        let mut fingerprint = FileFingerprint::calculate_with_cached_sha1(path, cached_sha1)?;
+        let mut fingerprint = {
+            let cached_sha1 = cached_record.as_ref().map(|record| record.sha1.as_slice());
+            FileFingerprint::calculate_with_cached_sha1(path, cached_sha1)?
+        };
         // If the file changed between the cache lookup and fingerprint creation,
-        // discard the cached digest and hash the current contents instead.
+        // discard both cached values and hash the current contents instead.
         if fingerprint.canonical_path != identity_path
             || fingerprint.size != identity_size
             || fingerprint.mtime != identity_mtime
         {
+            cached_record = None;
             fingerprint = FileFingerprint::calculate(path)?;
+        }
+        if !fingerprint.still_matches(path)? {
+            bail!("file changed while it was being fingerprinted; scan it again");
         }
         let file_size = u64::try_from(fingerprint.size).context("negative file size")?;
         let canonical_path = fingerprint.canonical_path.to_string_lossy().into_owned();
