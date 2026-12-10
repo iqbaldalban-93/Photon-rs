@@ -122,8 +122,11 @@ mod tests {
             FileFingerprint::calculate_with_cached_sha1(&path, Some(&expected.sha1)).unwrap();
         assert_eq!(cached, expected);
 
-        let invalid =
-            FileFingerprint::calculate_with_cached_sha1(&path, Some(&[1, 2, 3])).unwrap();
+        let cached_digest = [0x5a; 20];
+        let reused = FileFingerprint::calculate_with_cached_sha1(&path, Some(&cached_digest)).unwrap();
+        assert_eq!(reused.sha1, cached_digest);
+
+        let invalid = FileFingerprint::calculate_with_cached_sha1(&path, Some(&[1, 2, 3])).unwrap();
         assert_eq!(invalid, expected);
     }
 
