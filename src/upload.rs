@@ -102,7 +102,6 @@ impl UploadPipeline {
             bail!("file changed while it was being fingerprinted; scan it again");
         }
         let file_size = u64::try_from(fingerprint.size).context("negative file size")?;
-        let canonical_path = fingerprint.canonical_path.to_string_lossy().into_owned();
         let should_deduplicate = always_deduplicate || !config.force_upload;
 
         if should_deduplicate {
