@@ -410,8 +410,6 @@ async fn read_success(response: reqwest::Response) -> Result<Vec<u8>> {
 mod upload_retry_tests {
     use super::*;
 
-    #[test]
-
     #[tokio::test]
     async fn retries_transient_upload_response_and_reopens_file() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -428,15 +426,26 @@ mod upload_retry_tests {
                     request.push(byte[0]);
                 }
                 let headers = String::from_utf8_lossy(&request);
-                let content_length = headers.lines().find_map(|line| {
-                    let (name, value) = line.split_once(':')?;
-                    name.eq_ignore_ascii_case("content-length")
-                        .then(|| value.trim().parse::<usize>().unwrap())
-                }).unwrap_or(0);
+                let content_length = headers
+                    .lines()
+                    .find_map(|line| {
+                        let (name, value) = line.split_once(':')?;
+                        name.eq_ignore_ascii_case("content-length")
+                            .then(|| value.trim().parse::<usize>().unwrap())
+                    })
+                    .unwrap_or(0);
                 let mut body = vec![0; content_length];
                 stream.read_exact(&mut body).await.unwrap();
-                let response_body = if status == 200 { b"finalize-token".as_slice() } else { b"" };
-                let reason = if status == 200 { "OK" } else { "Service Unavailable" };
+                let response_body = if status == 200 {
+                    b"finalize-token".as_slice()
+                } else {
+                    b""
+                };
+                let reason = if status == 200 {
+                    "OK"
+                } else {
+                    "Service Unavailable"
+                };
                 let response = format!(
                     "HTTP/1.1 {status} {reason}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                     response_body.len()
@@ -449,7 +458,9 @@ mod upload_retry_tests {
         struct StaticToken;
         #[async_trait]
         impl AccessTokenProvider for StaticToken {
-            async fn bearer_token(&self) -> Result<String> { Ok("test-token".into()) }
+            async fn bearer_token(&self) -> Result<String> {
+                Ok("test-token".into())
+            }
             async fn invalidate(&self) {}
         }
 
@@ -457,13 +468,15 @@ mod upload_retry_tests {
         client.upload_endpoint = format!("http://{address}/upload");
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("retry.jpg");
-        tokio::fs::write(&path, b"small image payload").await.unwrap();
+        tokio::fs::write(&path, b"small image payload")
+            .await
+            .unwrap();
 
         let response = client.upload_file(&path, "upload-id", None).await.unwrap();
         assert_eq!(response, b"finalize-token");
         server.await.unwrap();
     }
-
+    #[test]
     fn retries_only_transient_upload_statuses() {
         assert!(is_retryable_upload_status(
             reqwest::StatusCode::INTERNAL_SERVER_ERROR
