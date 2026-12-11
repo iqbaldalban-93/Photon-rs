@@ -1,14 +1,14 @@
 //! Transport-independent account-to-account synchronization engine.
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use async_trait::async_trait;
-use futures_util::{stream, StreamExt};
+use futures_util::{StreamExt, stream};
 use sha1::{Digest, Sha1};
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -64,11 +64,7 @@ pub trait SyncSource: Send + Sync {
 #[async_trait]
 pub trait SyncTarget: Send + Sync {
     fn account(&self) -> &str;
-    async fn find_by_sha1(
-        &self,
-        sha1: &[u8],
-        cancel: CancellationToken,
-    ) -> Result<Option<String>>;
+    async fn find_by_sha1(&self, sha1: &[u8], cancel: CancellationToken) -> Result<Option<String>>;
     async fn upload(
         &self,
         file: &Path,
@@ -298,7 +294,10 @@ impl AccountSyncEngine {
         let mut jobs = stream::iter(pending.into_iter().map(|(item, targets)| {
             let semaphore = Arc::clone(&semaphore);
             async move {
-                let _permit = semaphore.acquire_owned().await.map_err(|error| anyhow!(error))?;
+                let _permit = semaphore
+                    .acquire_owned()
+                    .await
+                    .map_err(|error| anyhow!(error))?;
                 self.process_item(item, targets).await
             }
         }))
@@ -334,11 +333,7 @@ impl AccountSyncEngine {
         Ok(self.status())
     }
 
-    async fn process_item(
-        &self,
-        item: SyncItem,
-        targets: Vec<Arc<dyn SyncTarget>>,
-    ) -> Result<()> {
+    async fn process_item(&self, item: SyncItem, targets: Vec<Arc<dyn SyncTarget>>) -> Result<()> {
         self.pause.wait(&self.cancel).await?;
         let directory = self.config.temp_dir.join(format!(
             "photon-sync-{}-{}",
@@ -348,9 +343,7 @@ impl AccountSyncEngine {
         fs::create_dir_all(&directory)
             .await
             .context("create sync temp directory")?;
-        let result = self
-            .process_item_in_dir(&item, targets, &directory)
-            .await;
+        let result = self.process_item_in_dir(&item, targets, &directory).await;
         let _ = fs::remove_dir_all(&directory).await;
         result
     }
@@ -404,13 +397,7 @@ impl AccountSyncEngine {
                 Some(key) => (SyncOutcome::AlreadyExists, key),
                 None => {
                     let key = target
-                        .upload(
-                            &path,
-                            &name,
-                            &digest,
-                            timestamp,
-                            self.cancel.child_token(),
-                        )
+                        .upload(&path, &name, &digest, timestamp, self.cancel.child_token())
                         .await
                         .with_context(|| format!("upload to {account}"))?;
                     (SyncOutcome::Uploaded, key)
