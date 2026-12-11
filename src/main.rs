@@ -625,6 +625,20 @@ mod cli_tests {
     }
 
     #[test]
+    fn parses_queue_remove_command() {
+        let cli = Cli::try_parse_from([
+            "photon",
+            "queue-remove",
+            "./photos/remove.jpg",
+        ])
+        .unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Command::QueueRemove { path }) if path == PathBuf::from("./photos/remove.jpg")
+        ));
+    }
+
+    #[test]
     fn parses_album_management_commands() {
         let create =
             Cli::try_parse_from(["photon", "create-album", "Holiday", "media-one"]).unwrap();
