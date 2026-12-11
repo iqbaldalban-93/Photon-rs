@@ -51,6 +51,10 @@ enum Command {
     ConfigInit,
     /// Print the loaded configuration as TOML.
     ConfigShow,
+    /// List configured account emails without displaying credentials.
+    Accounts,
+    /// Select a configured account for subsequent operations.
+    SelectAccount { email: String },
     /// Parse a capture date from a media filename.
     DateFromFilename { path: PathBuf },
     /// Read an EXIF capture date from a JPEG or TIFF image.
@@ -542,6 +546,25 @@ async fn main() -> Result<()> {
             settings.redact_credentials();
             print!("{}", toml::to_string_pretty(&settings)?);
         }
+        Some(Command::Accounts) => {
+            let settings = config::load(&config::config_path()?)?;
+            let accounts = settings.account_emails();
+            if accounts.is_empty() {
+                println!("No stored accounts. Import credentials before selecting an account.");
+            } else {
+                for email in accounts {
+                    let marker = if email.eq_ignore_ascii_case(&settings.selected) { "*" } else { " " };
+                    println!("{marker} {email}");
+                }
+            }
+        }
+        Some(Command::SelectAccount { email }) => {
+            let path = config::config_path()?;
+            let mut settings = config::load(&path)?;
+            settings.select_account(&email)?;
+            config::save(&path, &settings)?;
+            println!("Selected account: {}", settings.selected);
+        }
         Some(Command::DateFromFilename { path }) => {
             match filename::parse_timestamp_from_filename(&path) {
                 Some(timestamp) => println!("{}", timestamp.to_rfc3339()),
@@ -808,6 +831,20 @@ mod cli_tests {
         assert_eq!(format_bytes(512), "512 B");
         assert_eq!(format_bytes(1536), "1.5 KiB");
         assert_eq!(format_bytes(2 * 1_048_576), "2.0 MiB");
+    }
+
+    #[test]
+    fn parses_account_management_commands() {
+        assert!(matches!(
+            Cli::try_parse_from(["photon", "accounts"]).unwrap().command,
+            Some(Command::Accounts)
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(["photon", "select-account", "user@example.com"])
+                .unwrap()
+                .command,
+            Some(Command::SelectAccount { email }) if email == "user@example.com"
+        ));
     }
 
     #[test]

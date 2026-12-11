@@ -121,6 +121,33 @@ impl Config {
             .collect();
     }
 
+    /// Return account emails without exposing stored credential secrets.
+    pub fn account_emails(&self) -> Vec<String> {
+        self.credentials
+            .iter()
+            .filter_map(|credential| {
+                url::form_urlencoded::parse(credential.as_bytes())
+                    .find(|(key, _)| key == "Email")
+                    .map(|(_, value)| value.into_owned())
+            })
+            .collect()
+    }
+
+    /// Select a configured account by email, matching case-insensitively.
+    pub fn select_account(&mut self, email: &str) -> Result<()> {
+        let email = email.trim();
+        if email.is_empty() {
+            anyhow::bail!("account email cannot be empty");
+        }
+        let selected = self
+            .account_emails()
+            .into_iter()
+            .find(|account| account.eq_ignore_ascii_case(email))
+            .with_context(|| format!("no stored credentials found for account {email}"))?;
+        self.selected = selected;
+        Ok(())
+    }
+
     /// Return the serialized credential matching the selected account email.
     pub fn selected_credential(&self) -> Option<&str> {
         self.credentials.iter().find_map(|credential| {
@@ -423,6 +450,36 @@ mod tests {
             fs::metadata(path).unwrap().permissions().mode() & 0o777,
             0o600
         );
+    }
+
+    #[test]
+    fn account_listing_never_exposes_credential_tokens() {
+        let config = Config {
+            credentials: vec![
+                "Email=one%40example.com&Token=secret-one".into(),
+                "Email=two%40example.com&Token=secret-two".into(),
+            ],
+            ..Config::default()
+        };
+        assert_eq!(
+            config.account_emails(),
+            vec!["one@example.com", "two@example.com"]
+        );
+    }
+
+    #[test]
+    fn selecting_account_is_case_insensitive_and_rejects_unknown_emails() {
+        let mut config = Config {
+            credentials: vec![
+                "Email=one%40example.com&Token=secret-one".into(),
+                "Email=two%40example.com&Token=secret-two".into(),
+            ],
+            ..Config::default()
+        };
+        config.select_account("TWO@example.com").unwrap();
+        assert_eq!(config.selected, "two@example.com");
+        assert!(config.select_account("missing@example.com").is_err());
+        assert_eq!(config.selected, "two@example.com");
     }
 
     #[test]
