@@ -224,6 +224,16 @@ async fn execute_upload(
     always_deduplicate: bool,
     album: String,
 ) -> Result<()> {
+    execute_upload_with_queue(files, settings, always_deduplicate, album, Vec::new()).await
+}
+
+async fn execute_upload_with_queue(
+    files: Vec<PathBuf>,
+    settings: config::Config,
+    always_deduplicate: bool,
+    album: String,
+    queued_batches: Vec<resume::ResumeQueueBatch>,
+) -> Result<()> {
     let account = settings.selected.clone();
     let client = google_photos::GooglePhotosClient::from_config(&settings, "en_US")?;
     let api: Arc<dyn upload::UploadApi> = Arc::new(client);
@@ -234,10 +244,11 @@ async fn execute_upload(
         store.import_legacy_uploads(&account)?;
     }
     let pipeline = Arc::new(upload::UploadPipeline::new(api, store));
-    let tracker = Arc::new(resume::ResumeTracker::start(
+    let tracker = Arc::new(resume::ResumeTracker::start_with_queue(
         resume::default_path()?,
         files.clone(),
         album,
+        queued_batches,
     )?);
     println!("Found {} supported media file(s).", files.len());
     let cancellation = CancellationToken::new();
@@ -387,36 +398,71 @@ async fn main() -> Result<()> {
             always_deduplicate,
         }) => {
             let settings = config::load(&config::config_path()?)?;
-            for (index, path) in paths.iter().enumerate() {
+            let batches = paths
+                .iter()
+                .map(|path| {
+                    Ok(resume::ResumeQueueBatch {
+                        paths: media::discover(path, recursive || settings.recursive)?,
+                        album: String::new(),
+                        total: 0,
+                    })
+                })
+                .collect::<Result<Vec<_>>>()?;
+            for (index, batch) in batches.iter().enumerate() {
                 println!(
-                    "Starting queued batch {}/{}: {}",
+                    "Starting queued batch {}/{} ({} file(s))",
                     index + 1,
-                    paths.len(),
-                    path.display()
+                    batches.len(),
+                    batch.paths.len()
                 );
-                let files = media::discover(path, recursive || settings.recursive)?;
-                execute_upload(files, settings.clone(), always_deduplicate, String::new())
-                    .await
-                    .with_context(|| {
-                        format!(
-                            "queued batch {}/{} failed at {}",
-                            index + 1,
-                            paths.len(),
-                            path.display()
-                        )
-                    })?;
+                let remaining = batches[index + 1..].to_vec();
+                execute_upload_with_queue(
+                    batch.paths.clone(),
+                    settings.clone(),
+                    always_deduplicate,
+                    batch.album.clone(),
+                    remaining,
+                )
+                .await
+                .with_context(|| format!("queued batch {}/{} failed", index + 1, batches.len()))?;
             }
         }
         Some(Command::Resume) => {
             let batch = resume::peek(&resume::default_path()?)?
                 .context("no resumable upload batch found")?;
             let settings = config::load(&config::config_path()?)?;
-            println!(
-                "Resuming {} of {} original file(s).",
-                batch.paths.len(),
-                batch.total
-            );
-            execute_upload(batch.paths, settings, false, batch.album).await?;
+            if !batch.paths.is_empty() {
+                println!(
+                    "Resuming {} of {} original file(s).",
+                    batch.paths.len(),
+                    batch.total
+                );
+                execute_upload_with_queue(
+                    batch.paths,
+                    settings.clone(),
+                    false,
+                    batch.album,
+                    batch.queued_batches.clone(),
+                )
+                .await?;
+            }
+            let mut queued = batch.queued_batches;
+            while !queued.is_empty() {
+                let next = queued.remove(0);
+                println!(
+                    "Resuming queued batch ({} file(s)); {} batch(es) remain.",
+                    next.paths.len(),
+                    queued.len()
+                );
+                execute_upload_with_queue(
+                    next.paths,
+                    settings.clone(),
+                    false,
+                    next.album,
+                    queued.clone(),
+                )
+                .await?;
+            }
         }
         Some(Command::CreateAlbum { name, media_keys }) => {
             let settings = config::load(&config::config_path()?)?;
