@@ -36,7 +36,10 @@ impl AdaptiveConcurrency {
             notified.as_mut().enable();
 
             {
-                let mut state = self.state.lock().expect("adaptive concurrency lock poisoned");
+                let mut state = self
+                    .state
+                    .lock()
+                    .expect("adaptive concurrency lock poisoned");
                 if cancellation.is_cancelled() {
                     return false;
                 }
@@ -93,7 +96,10 @@ impl AdaptiveConcurrency {
     }
 
     pub fn current_limit(&self) -> (usize, usize) {
-        let state = self.state.lock().expect("adaptive concurrency lock poisoned");
+        let state = self
+            .state
+            .lock()
+            .expect("adaptive concurrency lock poisoned");
         (state.limit, state.max)
     }
 }
@@ -151,13 +157,12 @@ mod tests {
         };
         tokio::task::yield_now().await;
         concurrency.release();
-        assert!(tokio::time::timeout(
-            std::time::Duration::from_secs(1),
-            waiting
-        )
-        .await
-        .expect("waiting task should wake")
-        .unwrap());
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_secs(1), waiting)
+                .await
+                .expect("waiting task should wake")
+                .unwrap()
+        );
         concurrency.release();
         concurrency.release();
     }
