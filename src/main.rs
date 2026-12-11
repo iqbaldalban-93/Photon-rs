@@ -401,10 +401,11 @@ async fn main() -> Result<()> {
             let batches = paths
                 .iter()
                 .map(|path| {
+                    let files = media::discover(path, recursive || settings.recursive)?;
                     Ok(resume::ResumeQueueBatch {
-                        paths: media::discover(path, recursive || settings.recursive)?,
+                        total: files.len(),
+                        paths: files,
                         album: String::new(),
-                        total: 0,
                     })
                 })
                 .collect::<Result<Vec<_>>>()?;
