@@ -119,7 +119,12 @@ fn spawn_upload_task(
 ) {
     tasks.spawn(async move {
         if !context.concurrency.acquire(&context.cancellation).await {
-            return (file, Err(anyhow::anyhow!("upload cancelled while waiting for a concurrency slot")));
+            return (
+                file,
+                Err(anyhow::anyhow!(
+                    "upload cancelled while waiting for a concurrency slot"
+                )),
+            );
         }
 
         let last_retry_attempt = Arc::new(AtomicU32::new(1));
