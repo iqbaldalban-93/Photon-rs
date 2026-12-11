@@ -250,57 +250,114 @@ impl UploadApi for GooglePhotosClient {
         upload_token: &str,
         progress: Option<ProgressCallback>,
     ) -> Result<Vec<u8>> {
+        const MAX_RETRIES: u32 = 3;
+        const INITIAL_BACKOFF: Duration = Duration::from_secs(1);
+        const MAX_BACKOFF: Duration = Duration::from_secs(30);
+
         let metadata = tokio::fs::metadata(path)
             .await
             .with_context(|| format!("read upload file metadata: {}", path.display()))?;
         let file_size = metadata.len();
-        let file = tokio::fs::File::open(path)
-            .await
-            .with_context(|| format!("open upload file: {}", path.display()))?;
-        if let Some(callback) = &progress {
-            callback(UploadProgress {
-                phase: "uploading".into(),
-                message: "Uploading media bytes".into(),
-                bytes_uploaded: 0,
-                bytes_total: file_size,
-                attempt: 1,
-            });
-        }
-        let progress_callback = progress.clone();
-        let mut bytes_uploaded = 0_u64;
-        let stream = ReaderStream::new(file).map(move |chunk| {
-            if let Ok(bytes) = &chunk {
-                bytes_uploaded = bytes_uploaded.saturating_add(bytes.len() as u64);
-                if let Some(callback) = &progress_callback {
-                    callback(UploadProgress {
-                        phase: "uploading".into(),
-                        message: "Uploading media bytes".into(),
-                        bytes_uploaded: bytes_uploaded.min(file_size),
-                        bytes_total: file_size,
-                        attempt: 1,
-                    });
-                }
+
+        for attempt in 1..=MAX_RETRIES + 1 {
+            if attempt > 1 {
+                let exponent = attempt - 2;
+                let delay = INITIAL_BACKOFF
+                    .checked_mul(1_u32 << exponent)
+                    .unwrap_or(MAX_BACKOFF)
+                    .min(MAX_BACKOFF);
+                tokio::time::sleep(delay).await;
             }
-            chunk
-        });
-        let request = self
-            .client
-            .put(UPLOAD_TOKEN_ENDPOINT)
-            .query(&[("upload_id", upload_token)])
-            .header("Content-Length", file_size)
-            .body(reqwest::Body::wrap_stream(stream));
-        let response = self.authenticated_request(request).await?;
-        let bytes = read_success(response).await?;
-        if let Some(callback) = &progress {
-            callback(UploadProgress {
-                phase: "uploading".into(),
-                message: "Media bytes sent".into(),
-                bytes_uploaded: file_size,
-                bytes_total: file_size,
-                attempt: 1,
+
+            if let Some(callback) = &progress {
+                callback(UploadProgress {
+                    phase: "uploading".into(),
+                    message: "Uploading media bytes".into(),
+                    bytes_uploaded: 0,
+                    bytes_total: file_size,
+                    attempt,
+                });
+            }
+
+            let file = tokio::fs::File::open(path)
+                .await
+                .with_context(|| format!("open upload file: {}", path.display()))?;
+            let progress_callback = progress.clone();
+            let mut bytes_uploaded = 0_u64;
+            let stream = ReaderStream::new(file).map(move |chunk| {
+                if let Ok(bytes) = &chunk {
+                    bytes_uploaded = bytes_uploaded.saturating_add(bytes.len() as u64);
+                    if let Some(callback) = &progress_callback {
+                        callback(UploadProgress {
+                            phase: "uploading".into(),
+                            message: "Uploading media bytes".into(),
+                            bytes_uploaded: bytes_uploaded.min(file_size),
+                            bytes_total: file_size,
+                            attempt,
+                        });
+                    }
+                }
+                chunk
             });
+
+            let token = self
+                .tokens
+                .bearer_token()
+                .await
+                .context("get Google Photos bearer token")?;
+            let request = self
+                .client
+                .put(UPLOAD_TOKEN_ENDPOINT)
+                .query(&[("upload_id", upload_token)])
+                .header("Content-Length", file_size)
+                .header(ACCEPT_ENCODING, "gzip")
+                .header(ACCEPT_LANGUAGE, &self.language)
+                .header(USER_AGENT, &self.user_agent)
+                .header(AUTHORIZATION, format!("Bearer {token}"))
+                .body(reqwest::Body::wrap_stream(stream));
+
+            let response = match request.send().await {
+                Ok(response) => response,
+                Err(error) if attempt <= MAX_RETRIES => {
+                    let _ = error;
+                    continue;
+                }
+                Err(error) => return Err(error).context("Google Photos upload request failed"),
+            };
+
+            if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+                self.tokens.invalidate().await;
+            }
+            if !response.status().is_success() {
+                let status = response.status();
+                let retryable = status.is_server_error()
+                    || status == reqwest::StatusCode::TOO_MANY_REQUESTS
+                    || status == reqwest::StatusCode::REQUEST_TIMEOUT;
+                if retryable && attempt <= MAX_RETRIES {
+                    continue;
+                }
+                let body = response.text().await.unwrap_or_default();
+                bail!("Google Photos upload returned HTTP {status}: {body}");
+            }
+
+            let bytes = response
+                .bytes()
+                .await
+                .context("read Google Photos upload response")?
+                .to_vec();
+            if let Some(callback) = &progress {
+                callback(UploadProgress {
+                    phase: "uploading".into(),
+                    message: "Media bytes sent".into(),
+                    bytes_uploaded: file_size,
+                    bytes_total: file_size,
+                    attempt,
+                });
+            }
+            return Ok(bytes);
         }
-        Ok(bytes)
+
+        unreachable!("upload retry loop always returns on the final attempt")
     }
 
     async fn commit_upload(
