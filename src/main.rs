@@ -497,6 +497,12 @@ mod cli_tests {
     }
 
     #[test]
+    fn parses_resume_command() {
+        let cli = Cli::try_parse_from(["photon", "resume"]).unwrap();
+        assert!(matches!(cli.command, Some(Command::Resume)));
+    }
+
+    #[test]
     fn parses_album_management_commands() {
         let create =
             Cli::try_parse_from(["photon", "create-album", "Holiday", "media-one"]).unwrap();
