@@ -66,6 +66,18 @@ enum Command {
         #[arg(long)]
         always_deduplicate: bool,
     },
+    /// Upload multiple paths as separate batches, one after another.
+    UploadQueue {
+        /// Files or directories to process in order.
+        #[arg(required = true, value_name = "PATH")]
+        paths: Vec<PathBuf>,
+        /// Recursively inspect subdirectories.
+        #[arg(short, long)]
+        recursive: bool,
+        /// Check Google Photos for duplicates even when force_upload is enabled.
+        #[arg(long)]
+        always_deduplicate: bool,
+    },
     /// Resume the last interrupted or incomplete upload batch.
     Resume,
     /// Create an album, optionally attaching media keys.
@@ -369,6 +381,37 @@ async fn main() -> Result<()> {
             let files = media::discover(&path, recursive || settings.recursive)?;
             execute_upload(files, settings, always_deduplicate, String::new()).await?;
         }
+        Some(Command::UploadQueue {
+            paths,
+            recursive,
+            always_deduplicate,
+        }) => {
+            let settings = config::load(&config::config_path()?)?;
+            for (index, path) in paths.iter().enumerate() {
+                println!(
+                    "Starting queued batch {}/{}: {}",
+                    index + 1,
+                    paths.len(),
+                    path.display()
+                );
+                let files = media::discover(path, recursive || settings.recursive)?;
+                execute_upload(
+                    files,
+                    settings.clone(),
+                    always_deduplicate,
+                    String::new(),
+                )
+                .await
+                .with_context(|| {
+                    format!(
+                        "queued batch {}/{} failed at {}",
+                        index + 1,
+                        paths.len(),
+                        path.display()
+                    )
+                })?;
+            }
+        }
         Some(Command::Resume) => {
             let batch = resume::peek(&resume::default_path()?)?
                 .context("no resumable upload batch found")?;
@@ -493,6 +536,27 @@ mod cli_tests {
                 always_deduplicate: true,
                 ..
             })
+        ));
+    }
+
+    #[test]
+    fn parses_sequential_upload_queue() {
+        let cli = Cli::try_parse_from([
+            "photon",
+            "upload-queue",
+            "./first",
+            "./second",
+            "--recursive",
+            "--always-deduplicate",
+        ])
+        .unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Command::UploadQueue {
+                paths,
+                recursive: true,
+                always_deduplicate: true,
+            }) if paths == [PathBuf::from("./first"), PathBuf::from("./second")]
         ));
     }
 
