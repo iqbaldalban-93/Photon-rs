@@ -57,7 +57,10 @@ impl AdaptiveConcurrency {
     }
 
     pub fn release(&self) {
-        let mut state = self.state.lock().expect("adaptive concurrency lock poisoned");
+        let mut state = self
+            .state
+            .lock()
+            .expect("adaptive concurrency lock poisoned");
         state.active = state.active.saturating_sub(1);
         drop(state);
         self.changed.notify_waiters();
@@ -65,7 +68,10 @@ impl AdaptiveConcurrency {
 
     /// A transient request retry immediately lowers the limit by one.
     pub fn report_retry(&self) -> Option<(usize, usize)> {
-        let mut state = self.state.lock().expect("adaptive concurrency lock poisoned");
+        let mut state = self
+            .state
+            .lock()
+            .expect("adaptive concurrency lock poisoned");
         state.clean_streak = 0;
         if state.limit == 1 {
             return None;
@@ -79,7 +85,10 @@ impl AdaptiveConcurrency {
 
     /// Five clean file completions restore one worker, up to the configured maximum.
     pub fn report_success(&self) -> Option<(usize, usize)> {
-        let mut state = self.state.lock().expect("adaptive concurrency lock poisoned");
+        let mut state = self
+            .state
+            .lock()
+            .expect("adaptive concurrency lock poisoned");
         state.clean_streak += 1;
         if state.clean_streak < 5 {
             return None;
