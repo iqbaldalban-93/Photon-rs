@@ -395,13 +395,8 @@ async fn main() -> Result<()> {
                     path.display()
                 );
                 let files = media::discover(path, recursive || settings.recursive)?;
-                execute_upload(
-                    files,
-                    settings.clone(),
-                    always_deduplicate,
-                    String::new(),
-                )
-                .await
+                execute_upload(files, settings.clone(), always_deduplicate, String::new())
+                    .await
                 .with_context(|| {
                     format!(
                         "queued batch {}/{} failed at {}",
