@@ -165,9 +165,16 @@ fn spawn_upload_task(
             );
         }
 
-        if context.skip.take_requested(&file).unwrap_or(false) {
-            context.concurrency.release();
-            return (file, Ok(None));
+        match context.skip.take_requested(&file) {
+            Ok(true) => {
+                context.concurrency.release();
+                return (file, Ok(None));
+            }
+            Ok(false) => {}
+            Err(error) => {
+                context.concurrency.release();
+                return (file, Err(error));
+            }
         }
 
         let last_retry_attempt = Arc::new(AtomicU32::new(1));
@@ -198,7 +205,7 @@ fn spawn_upload_task(
             .await
             .map(Some);
 
-        if matches!(result, Ok(Some(_))) {
+        if matches!(&result, Ok(Some(_))) {
             context.resume.mark_completed(&file);
             report_limit_change(context.concurrency.report_success());
         }
@@ -211,7 +218,7 @@ async fn run_upload_batch(
     files: Vec<PathBuf>,
     context: UploadTaskContext,
     workers: usize,
-) -> (usize, usize, Vec<(PathBuf, String)>, usize) {
+) -> (usize, usize, Vec<(PathBuf, String)>, usize, usize) {
     let mut pending = files.into_iter();
     let mut tasks = tokio::task::JoinSet::new();
     for _ in 0..workers.clamp(1, 32) {
@@ -223,6 +230,7 @@ async fn run_upload_batch(
     let mut uploaded = 0usize;
     let mut duplicates = 0usize;
     let mut failures = Vec::new();
+    let mut user_skipped = 0usize;
     while let Some(joined) = tasks.join_next().await {
         match joined {
             Ok((file, Ok(Some(outcome)))) => {
@@ -233,7 +241,10 @@ async fn run_upload_batch(
                 }
                 println!("Completed {} ({})", file.display(), outcome.media_key);
             }
-            Ok((file, Ok(None))) => println!("Skipped by user: {}", file.display()),
+            Ok((file, Ok(None))) => {
+                user_skipped += 1;
+                println!("Skipped by user: {}", file.display());
+            }
             Ok((file, Err(error))) => failures.push((file, format!("{error:#}"))),
             Err(error) => failures.push((PathBuf::new(), format!("upload worker failed: {error}"))),
         }
@@ -244,7 +255,7 @@ async fn run_upload_batch(
         }
     }
     let not_started = pending.count();
-    (uploaded, duplicates, failures, not_started)
+    (uploaded, duplicates, failures, not_started, user_skipped)
 }
 
 async fn execute_upload(
@@ -308,7 +319,7 @@ async fn execute_upload_with_queue(
         concurrency,
         resume: tracker.clone(),
     };
-    let (mut uploaded, mut duplicates, failures, skipped) =
+    let (mut uploaded, mut duplicates, failures, not_started, mut user_skipped) =
         run_upload_batch(files, context.clone(), workers).await;
     let mut failures = failures;
 
@@ -327,10 +338,11 @@ async fn execute_upload_with_queue(
             tokio::select! {
                 _ = cancellation.cancelled() => {}
                 _ = &mut retry_delay => {
-                    let (retry_uploaded, retry_duplicates, retry_failures, _) =
+                    let (retry_uploaded, retry_duplicates, retry_failures, _, retry_skipped) =
                         run_upload_batch(failed_paths, context.clone(), workers).await;
                     uploaded += retry_uploaded;
                     duplicates += retry_duplicates;
+                    user_skipped += retry_skipped;
                     failures = retry_failures;
                 }
             }
@@ -675,6 +687,12 @@ mod cli_tests {
                 .unwrap()
                 .command,
             Some(Command::UploadUnpause)
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(["photon", "upload-skip", "./photos/one.jpg"])
+                .unwrap()
+                .command,
+            Some(Command::UploadSkip { path }) if path == PathBuf::from("./photos/one.jpg")
         ));
     }
 
