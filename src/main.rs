@@ -2,11 +2,13 @@ use anyhow::Result;
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::UNIX_EPOCH;
 use tokio_util::sync::CancellationToken;
 
 pub mod albums;
 pub mod auth;
+pub mod concurrency;
 mod config;
 mod exif;
 mod filename;
@@ -101,6 +103,13 @@ struct UploadTaskContext {
     always_deduplicate: bool,
     cancellation: CancellationToken,
     progress: Option<upload::ProgressCallback>,
+    concurrency: Arc<concurrency::AdaptiveConcurrency>,
+}
+
+fn report_limit_change(change: Option<(usize, usize)>) {
+    if let Some((limit, max)) = change {
+        eprintln!("Upload concurrency adjusted: {limit}/{max}");
+    }
 }
 
 fn spawn_upload_task(
@@ -109,6 +118,25 @@ fn spawn_upload_task(
     file: PathBuf,
 ) {
     tasks.spawn(async move {
+        if !context.concurrency.acquire(&context.cancellation).await {
+            return (file, Err(anyhow::anyhow!("upload cancelled while waiting for a concurrency slot")));
+        }
+
+        let last_retry_attempt = Arc::new(AtomicU32::new(1));
+        let retry_tracker = last_retry_attempt.clone();
+        let concurrency = context.concurrency.clone();
+        let original_progress = context.progress.clone();
+        let progress: upload::ProgressCallback = Arc::new(move |event| {
+            if event.attempt > 1
+                && retry_tracker.fetch_max(event.attempt, Ordering::Relaxed) < event.attempt
+            {
+                report_limit_change(concurrency.report_retry());
+            }
+            if let Some(callback) = &original_progress {
+                callback(event);
+            }
+        });
+
         let result = context
             .pipeline
             .upload(
@@ -117,9 +145,14 @@ fn spawn_upload_task(
                 &context.config,
                 context.always_deduplicate,
                 &context.cancellation,
-                context.progress,
+                Some(progress),
             )
             .await;
+
+        if result.is_ok() {
+            report_limit_change(context.concurrency.report_success());
+        }
+        context.concurrency.release();
         (file, result)
     });
 }
@@ -242,16 +275,19 @@ async fn main() -> Result<()> {
             let progress: upload::ProgressCallback = Arc::new(|event| {
                 eprintln!("[{}] {}", event.phase, event.message);
             });
+            let workers = usize::from(settings.upload_threads).clamp(1, 32);
+            let concurrency = concurrency::AdaptiveConcurrency::new(workers);
+            eprintln!("Upload concurrency: {workers}/{workers}");
             let context = UploadTaskContext {
                 pipeline,
                 account,
                 config: settings.clone(),
                 always_deduplicate,
                 cancellation: cancellation.clone(),
-                progress: Some(progress.clone()),
+                progress: Some(progress),
+                concurrency,
             };
-            let workers = usize::from(settings.upload_threads).clamp(1, 32);
-            let (mut uploaded, mut duplicates, mut failures, mut skipped) =
+            let (mut uploaded, mut duplicates, mut failures, skipped) =
                 run_upload_batch(files, context.clone(), workers).await;
 
             if settings.auto_retry_failed && !failures.is_empty() && !cancellation.is_cancelled() {
@@ -269,11 +305,10 @@ async fn main() -> Result<()> {
                     tokio::select! {
                         _ = cancellation.cancelled() => {}
                         _ = &mut retry_delay => {
-                            let (retry_uploaded, retry_duplicates, retry_failures, retry_skipped) =
+                            let (retry_uploaded, retry_duplicates, retry_failures, _) =
                                 run_upload_batch(failed_paths, context.clone(), workers).await;
                             uploaded += retry_uploaded;
                             duplicates += retry_duplicates;
-                            skipped += retry_skipped;
                             failures = retry_failures;
                         }
                     }
