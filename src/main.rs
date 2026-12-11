@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -19,6 +19,7 @@ mod media;
 mod metadata;
 pub mod photos_protocol;
 pub mod protox;
+pub mod resume;
 pub mod upload;
 
 #[derive(Debug, Parser)]
@@ -66,7 +67,7 @@ enum Command {
         always_deduplicate: bool,
     },
     /// Create an album, optionally attaching media keys.
-    CreateAlbum {
+    /// Resume the last interrupted or incomplete upload batch.\n    Resume,\n    /// Create an album, optionally attaching media keys.\n    CreateAlbum {
         name: String,
         #[arg(value_name = "MEDIA_KEY")]
         media_keys: Vec<String>,
@@ -103,7 +104,7 @@ struct UploadTaskContext {
     always_deduplicate: bool,
     cancellation: CancellationToken,
     progress: Option<upload::ProgressCallback>,
-    concurrency: Arc<concurrency::AdaptiveConcurrency>,
+    concurrency: Arc<concurrency::AdaptiveConcurrency>,\n    resume: Arc<resume::ResumeTracker>,
 }
 
 fn report_limit_change(change: Option<(usize, usize)>) {
@@ -201,7 +202,110 @@ async fn run_upload_batch(
     (uploaded, duplicates, failures, not_started)
 }
 
-#[tokio::main]
+
+async fn execute_upload(
+    files: Vec<PathBuf>,
+    settings: config::Config,
+    always_deduplicate: bool,
+    album: String,
+) -> Result<()> {
+    let tracker = Arc::new(resume::ResumeTracker::start(
+        resume::default_path()?,
+        files.clone(),
+        album,
+    )?);
+    let account = settings.selected.clone();
+    let client = google_photos::GooglePhotosClient::from_config(&settings, "en_US")?;
+    let api: Arc<dyn upload::UploadApi> = Arc::new(client);
+    let store = Arc::new(history::HistoryStore::open(
+        &history::default_history_path()?,
+    )?);
+    if settings.credentials.len() == 1 && !account.is_empty() {
+        store.import_legacy_uploads(&account)?;
+    }
+    let pipeline = Arc::new(upload::UploadPipeline::new(api, store));
+    println!("Found {} supported media file(s).", files.len());
+    let cancellation = CancellationToken::new();
+    let signal_cancellation = cancellation.clone();
+    let signal_task = tokio::spawn(async move {
+        if tokio::signal::ctrl_c().await.is_ok() {
+            eprintln!("Cancellation requested; stopping after active uploads.");
+            signal_cancellation.cancel();
+        }
+    });
+    let progress: upload::ProgressCallback = Arc::new(|event| {
+        eprintln!("[{}] {}", event.phase, event.message);
+    });
+    let workers = usize::from(settings.upload_threads).clamp(1, 32);
+    let concurrency = concurrency::AdaptiveConcurrency::new(workers);
+    eprintln!("Upload concurrency: {workers}/{workers}");
+    let context = UploadTaskContext {
+        pipeline,
+        account,
+        config: settings.clone(),
+        always_deduplicate,
+        cancellation: cancellation.clone(),
+        progress: Some(progress),
+        concurrency,
+        resume: tracker.clone(),
+    };
+    let (mut uploaded, mut duplicates, failures, skipped) =
+        run_upload_batch(files, context.clone(), workers).await;
+    let mut failures = failures;
+
+    if settings.auto_retry_failed && !failures.is_empty() && !cancellation.is_cancelled() {
+        let failed_paths = failures
+            .iter()
+            .filter_map(|(path, _)| (!path.as_os_str().is_empty()).then_some(path.clone()))
+            .collect::<Vec<_>>();
+        if !failed_paths.is_empty() {
+            eprintln!(
+                "Retrying {} failed upload(s) in 10 seconds.",
+                failed_paths.len()
+            );
+            let retry_delay = tokio::time::sleep(std::time::Duration::from_secs(10));
+            tokio::pin!(retry_delay);
+            tokio::select! {
+                _ = cancellation.cancelled() => {}
+                _ = &mut retry_delay => {
+                    let (retry_uploaded, retry_duplicates, retry_failures, _) =
+                        run_upload_batch(failed_paths, context.clone(), workers).await;
+                    uploaded += retry_uploaded;
+                    duplicates += retry_duplicates;
+                    failures = retry_failures;
+                }
+            }
+        }
+    }
+
+    signal_task.abort();
+    tracker.finish(!failures.is_empty() || cancellation.is_cancelled())?;
+    println!(
+        "Complete: {uploaded} uploaded, {duplicates} already in library, {skipped} not started."
+    );
+    if !failures.is_empty() {
+        let details = failures
+            .iter()
+            .map(|(path, error)| {
+                if path.as_os_str().is_empty() {
+                    error.clone()
+                } else {
+                    format!("{}: {error}", path.display())
+                }
+            })
+            .collect::<Vec<_>>();
+        anyhow::bail!(
+            "{} upload(s) failed; remaining files saved for 'photon resume':\\n{}",
+            failures.len(),
+            details.join("\\n")
+        );
+    }
+    if cancellation.is_cancelled() {
+        anyhow::bail!("upload cancelled; remaining files saved for 'photon resume'");
+    }
+    Ok(())
+}
+\n#[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
 
@@ -257,92 +361,15 @@ async fn main() -> Result<()> {
             always_deduplicate,
         }) => {
             let settings = config::load(&config::config_path()?)?;
-            let account = settings.selected.clone();
-            let client = google_photos::GooglePhotosClient::from_config(&settings, "en_US")?;
-            let api: Arc<dyn upload::UploadApi> = Arc::new(client);
-            let store = Arc::new(history::HistoryStore::open(
-                &history::default_history_path()?,
-            )?);
-            if settings.credentials.len() == 1 && !account.is_empty() {
-                store.import_legacy_uploads(&account)?;
-            }
-            let pipeline = Arc::new(upload::UploadPipeline::new(api, store));
             let files = media::discover(&path, recursive || settings.recursive)?;
-            println!("Found {} supported media file(s).", files.len());
-            let cancellation = CancellationToken::new();
-            let signal_cancellation = cancellation.clone();
-            let signal_task = tokio::spawn(async move {
-                if tokio::signal::ctrl_c().await.is_ok() {
-                    eprintln!("Cancellation requested; stopping after active uploads.");
-                    signal_cancellation.cancel();
-                }
-            });
-            let progress: upload::ProgressCallback = Arc::new(|event| {
-                eprintln!("[{}] {}", event.phase, event.message);
-            });
-            let workers = usize::from(settings.upload_threads).clamp(1, 32);
-            let concurrency = concurrency::AdaptiveConcurrency::new(workers);
-            eprintln!("Upload concurrency: {workers}/{workers}");
-            let context = UploadTaskContext {
-                pipeline,
-                account,
-                config: settings.clone(),
-                always_deduplicate,
-                cancellation: cancellation.clone(),
-                progress: Some(progress),
-                concurrency,
-            };
-            let (mut uploaded, mut duplicates, mut failures, skipped) =
-                run_upload_batch(files, context.clone(), workers).await;
-
-            if settings.auto_retry_failed && !failures.is_empty() && !cancellation.is_cancelled() {
-                let failed_paths = failures
-                    .iter()
-                    .filter_map(|(path, _)| (!path.as_os_str().is_empty()).then_some(path.clone()))
-                    .collect::<Vec<_>>();
-                if !failed_paths.is_empty() {
-                    eprintln!(
-                        "Retrying {} failed upload(s) in 10 seconds.",
-                        failed_paths.len()
-                    );
-                    let retry_delay = tokio::time::sleep(std::time::Duration::from_secs(10));
-                    tokio::pin!(retry_delay);
-                    tokio::select! {
-                        _ = cancellation.cancelled() => {}
-                        _ = &mut retry_delay => {
-                            let (retry_uploaded, retry_duplicates, retry_failures, _) =
-                                run_upload_batch(failed_paths, context.clone(), workers).await;
-                            uploaded += retry_uploaded;
-                            duplicates += retry_duplicates;
-                            failures = retry_failures;
-                        }
-                    }
-                }
-            }
-            signal_task.abort();
-            println!(
-                "Complete: {uploaded} uploaded, {duplicates} already in library, {skipped} not started."
-            );
-            if !failures.is_empty() {
-                let details = failures
-                    .iter()
-                    .map(|(path, error)| {
-                        if path.as_os_str().is_empty() {
-                            error.clone()
-                        } else {
-                            format!("{}: {error}", path.display())
-                        }
-                    })
-                    .collect::<Vec<_>>();
-                anyhow::bail!(
-                    "{} upload(s) failed:\n{}",
-                    failures.len(),
-                    details.join("\n")
-                );
-            }
-            if cancellation.is_cancelled() {
-                anyhow::bail!("upload cancelled");
-            }
+            execute_upload(files, settings, always_deduplicate, String::new()).await?;
+        }
+        Some(Command::Resume) => {
+            let batch = resume::peek(&resume::default_path()?)?
+                .context("no resumable upload batch found")?;
+            let settings = config::load(&config::config_path()?)?;
+            println!("Resuming {} of {} original file(s).", batch.paths.len(), batch.total);
+            execute_upload(batch.paths, settings, false, batch.album).await?;
         }
         Some(Command::CreateAlbum { name, media_keys }) => {
             let settings = config::load(&config::config_path()?)?;
