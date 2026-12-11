@@ -769,6 +769,46 @@ mod cli_tests {
     use super::*;
 
     #[test]
+    fn aggregate_progress_tracks_transfer_and_completed_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("first.jpg");
+        let second = dir.path().join("second.jpg");
+        std::fs::write(&first, vec![0_u8; 100]).unwrap();
+        std::fs::write(&second, vec![0_u8; 200]).unwrap();
+        let progress = AggregateProgress::new(&[first.clone(), second.clone()]);
+
+        progress.update(
+            &first,
+            &upload::UploadProgress {
+                phase: "uploading".into(),
+                message: "Uploading".into(),
+                bytes_uploaded: 40,
+                bytes_total: 100,
+                attempt: 1,
+            },
+        );
+        {
+            let state = progress.state.lock().unwrap();
+            assert_eq!(state.total_bytes, 300);
+            assert_eq!(state.transferred.get(&first), Some(&40));
+        }
+
+        progress.complete(&first, true);
+        progress.skip(&second);
+        let state = progress.state.lock().unwrap();
+        assert_eq!(state.total_bytes, 100);
+        assert_eq!(state.transferred.get(&first), Some(&100));
+        assert_eq!(state.completed.len(), 2);
+    }
+
+    #[test]
+    fn byte_format_uses_readable_units() {
+        assert_eq!(format_bytes(512), "512 B");
+        assert_eq!(format_bytes(1536), "1.5 KiB");
+        assert_eq!(format_bytes(2 * 1_048_576), "2.0 MiB");
+    }
+
+    #[test]
     fn parses_upload_options() {
         let cli = Cli::try_parse_from([
             "photon",
