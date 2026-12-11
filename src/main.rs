@@ -218,12 +218,14 @@ impl AggregateProgress {
         {
             state.samples.pop_front();
         }
-        let speed = state.samples.front().and_then(|(start, first)| {
-            let elapsed = now.duration_since(*start).as_secs_f64();
-            (elapsed >= 1.0).then(|| {
-                transferred.saturating_sub(*first) as f64 / elapsed
+        let speed = state
+            .samples
+            .front()
+            .and_then(|(start, first)| {
+                let elapsed = now.duration_since(*start).as_secs_f64();
+                (elapsed >= 1.0).then(|| transferred.saturating_sub(*first) as f64 / elapsed)
             })
-        }).unwrap_or(0.0);
+            .unwrap_or(0.0);
         let remaining = state.total_bytes.saturating_sub(transferred);
         let eta = if speed > 0.0 {
             let seconds = (remaining as f64 / speed).ceil() as u64;
