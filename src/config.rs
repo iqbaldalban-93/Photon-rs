@@ -161,7 +161,10 @@ fn migrate_portable_data(executable_dir: &Path) -> Result<()> {
 
     if !portable_config.exists() && !portable_toml.exists() && old_config.exists() {
         fs::create_dir_all(&data_dir).with_context(|| {
-            format!("failed to create portable data directory {}", data_dir.display())
+            format!(
+                "failed to create portable data directory {}",
+                data_dir.display()
+            )
         })?;
         migrate_if_missing(&old_config, &portable_config)?;
         if portable_config.exists() {
