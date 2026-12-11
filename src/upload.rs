@@ -593,5 +593,4 @@ mod tests {
             ["check", "token", "upload"]
         );
     }
-
 }
