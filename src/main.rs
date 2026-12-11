@@ -315,7 +315,9 @@ async fn execute_upload_with_queue(
         pause: Arc::new(pause::PauseController::new(
             pause::PauseController::default_path()?,
         )),
-        skip: Arc::new(skip::SkipController::new(skip::SkipController::default_path()?)),
+        skip: Arc::new(skip::SkipController::new(
+            skip::SkipController::default_path()?,
+        )),
         progress: Some(progress),
         concurrency,
         resume: tracker.clone(),
@@ -498,7 +500,10 @@ async fn main() -> Result<()> {
         Some(Command::UploadSkip { path }) => {
             let controller = skip::SkipController::new(skip::SkipController::default_path()?);
             controller.request(&path)?;
-            println!("Skip requested for {} (only if upload has not started).", path.display());
+            println!(
+                "Skip requested for {} (only if upload has not started).",
+                path.display()
+            );
         }
         Some(Command::Resume) => {
             pause::PauseController::new(pause::PauseController::default_path()?).unpause()?;
