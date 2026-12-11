@@ -66,8 +66,10 @@ enum Command {
         #[arg(long)]
         always_deduplicate: bool,
     },
+    /// Resume the last interrupted or incomplete upload batch.
+    Resume,
     /// Create an album, optionally attaching media keys.
-    /// Resume the last interrupted or incomplete upload batch.\n    Resume,\n    /// Create an album, optionally attaching media keys.\n    CreateAlbum {
+    CreateAlbum {
         name: String,
         #[arg(value_name = "MEDIA_KEY")]
         media_keys: Vec<String>,
@@ -104,7 +106,8 @@ struct UploadTaskContext {
     always_deduplicate: bool,
     cancellation: CancellationToken,
     progress: Option<upload::ProgressCallback>,
-    concurrency: Arc<concurrency::AdaptiveConcurrency>,\n    resume: Arc<resume::ResumeTracker>,
+    concurrency: Arc<concurrency::AdaptiveConcurrency>,
+    resume: Arc<resume::ResumeTracker>,
 }
 
 fn report_limit_change(change: Option<(usize, usize)>) {
@@ -156,6 +159,7 @@ fn spawn_upload_task(
             .await;
 
         if result.is_ok() {
+            context.resume.mark_completed(&file);
             report_limit_change(context.concurrency.report_success());
         }
         context.concurrency.release();
@@ -209,11 +213,6 @@ async fn execute_upload(
     always_deduplicate: bool,
     album: String,
 ) -> Result<()> {
-    let tracker = Arc::new(resume::ResumeTracker::start(
-        resume::default_path()?,
-        files.clone(),
-        album,
-    )?);
     let account = settings.selected.clone();
     let client = google_photos::GooglePhotosClient::from_config(&settings, "en_US")?;
     let api: Arc<dyn upload::UploadApi> = Arc::new(client);
@@ -224,6 +223,11 @@ async fn execute_upload(
         store.import_legacy_uploads(&account)?;
     }
     let pipeline = Arc::new(upload::UploadPipeline::new(api, store));
+    let tracker = Arc::new(resume::ResumeTracker::start(
+        resume::default_path()?,
+        files.clone(),
+        album,
+    )?);
     println!("Found {} supported media file(s).", files.len());
     let cancellation = CancellationToken::new();
     let signal_cancellation = cancellation.clone();
@@ -305,7 +309,7 @@ async fn execute_upload(
     }
     Ok(())
 }
-\n#[tokio::main]
+#[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
 
