@@ -145,7 +145,11 @@ fn spawn_upload_task(
     file: PathBuf,
 ) {
     tasks.spawn(async move {
-        if let Err(error) = context.pause.wait_until_unpaused(&context.cancellation).await {
+        if let Err(error) = context
+            .pause
+            .wait_until_unpaused(&context.cancellation)
+            .await
+        {
             return (file, Err(error));
         }
         if !context.concurrency.acquire(&context.cancellation).await {
@@ -285,7 +289,9 @@ async fn execute_upload_with_queue(
         config: settings.clone(),
         always_deduplicate,
         cancellation: cancellation.clone(),
-        pause: Arc::new(pause::PauseController::new(pause::PauseController::default_path()?)),
+        pause: Arc::new(pause::PauseController::new(
+            pause::PauseController::default_path()?,
+        )),
         progress: Some(progress),
         concurrency,
         resume: tracker.clone(),
@@ -642,11 +648,15 @@ mod cli_tests {
     #[test]
     fn parses_upload_pause_commands() {
         assert!(matches!(
-            Cli::try_parse_from(["photon", "upload-pause"]).unwrap().command,
+            Cli::try_parse_from(["photon", "upload-pause"])
+                .unwrap()
+                .command,
             Some(Command::UploadPause)
         ));
         assert!(matches!(
-            Cli::try_parse_from(["photon", "upload-unpause"]).unwrap().command,
+            Cli::try_parse_from(["photon", "upload-unpause"])
+                .unwrap()
+                .command,
             Some(Command::UploadUnpause)
         ));
     }
