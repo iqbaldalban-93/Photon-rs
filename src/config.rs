@@ -186,19 +186,20 @@ pub fn config_path() -> Result<PathBuf> {
 fn migrate_legacy_config_dir(config_dir: &Path) -> Result<()> {
     let Some(parent) = config_dir.parent() else { return Ok(()); };
     let legacy_dir = parent.join("gotohp");
-    if !legacy_dir.exists() { return Ok(()); }
-    if !config_dir.exists() {
-        fs::rename(&legacy_dir, config_dir).with_context(|| {
-            format!("failed to migrate legacy config directory {} to {}", legacy_dir.display(), config_dir.display())
-        })?;
-    } else {
-        for entry in fs::read_dir(&legacy_dir).with_context(|| {
-            format!("failed to read legacy config directory {}", legacy_dir.display())
-        })? {
-            let entry = entry?;
-            migrate_if_missing(&entry.path(), &config_dir.join(entry.file_name()))?;
+    if legacy_dir.exists() {
+        if !config_dir.exists() {
+            fs::rename(&legacy_dir, config_dir).with_context(|| {
+                format!("failed to migrate legacy config directory {} to {}", legacy_dir.display(), config_dir.display())
+            })?;
+        } else {
+            for entry in fs::read_dir(&legacy_dir).with_context(|| {
+                format!("failed to read legacy config directory {}", legacy_dir.display())
+            })? {
+                let entry = entry?;
+                migrate_if_missing(&entry.path(), &config_dir.join(entry.file_name()))?;
+            }
+            let _ = fs::remove_dir(&legacy_dir);
         }
-        let _ = fs::remove_dir(&legacy_dir);
     }
     migrate_if_missing(&config_dir.join("gotohp.config"), &config_dir.join("Photon.config"))?;
     Ok(())
@@ -298,6 +299,17 @@ pub fn save(path: &Path, config: &Config) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn migrates_legacy_config_file_even_without_legacy_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let current = dir.path().join("Photon");
+        fs::create_dir_all(&current).unwrap();
+        fs::write(current.join("gotohp.config"), "recursive: true\n").unwrap();
+        migrate_legacy_config_dir(&current).unwrap();
+        assert!(current.join("Photon.config").exists());
+        assert!(!current.join("gotohp.config").exists());
+    }
 
     #[test]
     fn migrates_legacy_config_directory_and_preserves_existing_destination_files() {
