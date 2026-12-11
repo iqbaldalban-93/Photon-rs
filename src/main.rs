@@ -465,6 +465,7 @@ async fn main() -> Result<()> {
             println!("Upload queue unpaused.");
         }
         Some(Command::Resume) => {
+            pause::PauseController::new(pause::PauseController::default_path()?).unpause()?;
             let batch = resume::peek(&resume::default_path()?)?
                 .context("no resumable upload batch found")?;
             let settings = config::load(&config::config_path()?)?;
