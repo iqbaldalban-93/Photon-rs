@@ -307,6 +307,7 @@ mod tests {
         remote_key: Mutex<Option<String>>,
         fail_commit: bool,
         fail_remote: bool,
+        block_upload: bool,
     }
 
     #[async_trait]
@@ -331,6 +332,9 @@ mod tests {
             _progress: Option<ProgressCallback>,
         ) -> Result<Vec<u8>> {
             self.calls.lock().unwrap().push("upload");
+            if self.block_upload {
+                std::future::pending::<()>().await;
+            }
             Ok(b"finalize-token".to_vec())
         }
 
@@ -544,4 +548,50 @@ mod tests {
         );
         assert!(api.calls.lock().unwrap().is_empty());
     }
+    #[tokio::test]
+    async fn cancellation_interrupts_an_active_media_upload() {
+        let (_dir, path, history) = setup();
+        let api = Arc::new(FakeApi {
+            block_upload: true,
+            ..FakeApi::default()
+        });
+        let pipeline = Arc::new(UploadPipeline::new(api.clone(), history));
+        let cancellation = CancellationToken::new();
+        let task_cancellation = cancellation.clone();
+        let task = {
+            let path = path.clone();
+            tokio::spawn(async move {
+                pipeline
+                    .upload(
+                        &path,
+                        "one@example.com",
+                        &Config::default(),
+                        false,
+                        &task_cancellation,
+                        None,
+                    )
+                    .await
+            })
+        };
+
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            loop {
+                if api.calls.lock().unwrap().contains(&"upload") {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("upload request should start");
+
+        cancellation.cancel();
+        let result = task.await.unwrap();
+        assert!(result.is_err());
+        assert_eq!(
+            api.calls.lock().unwrap().as_slice(),
+            ["check", "token", "upload"]
+        );
+    }
+
 }
