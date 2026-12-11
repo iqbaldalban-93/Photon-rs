@@ -406,13 +406,22 @@ mod upload_retry_tests {
 
     #[test]
     fn retries_only_transient_upload_statuses() {
-        assert!(is_retryable_upload_status(reqwest::StatusCode::INTERNAL_SERVER_ERROR));
+        assert!(is_retryable_upload_status(
+            reqwest::StatusCode::INTERNAL_SERVER_ERROR
+        ));
         assert!(is_retryable_upload_status(reqwest::StatusCode::BAD_GATEWAY));
-        assert!(is_retryable_upload_status(reqwest::StatusCode::TOO_MANY_REQUESTS));
-        assert!(is_retryable_upload_status(reqwest::StatusCode::REQUEST_TIMEOUT));
-        assert!(!is_retryable_upload_status(reqwest::StatusCode::UNAUTHORIZED));
-        assert!(!is_retryable_upload_status(reqwest::StatusCode::BAD_REQUEST));
+        assert!(is_retryable_upload_status(
+            reqwest::StatusCode::TOO_MANY_REQUESTS
+        ));
+        assert!(is_retryable_upload_status(
+            reqwest::StatusCode::REQUEST_TIMEOUT
+        ));
+        assert!(!is_retryable_upload_status(
+            reqwest::StatusCode::UNAUTHORIZED
+        ));
+        assert!(!is_retryable_upload_status(
+            reqwest::StatusCode::BAD_REQUEST
+        ));
         assert!(!is_retryable_upload_status(reqwest::StatusCode::NOT_FOUND));
     }
 }
-
