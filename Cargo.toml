@@ -27,7 +27,7 @@ sha1 = "0.10"
 base64 = "0.22"
 async-trait = "0.1"
 futures-util = "0.3"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs", "io-util", "sync", "signal"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs", "io-util", "sync", "signal", "time"] }
 url = "2"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "stream"] }
 tokio-util = { version = "0.7", features = ["rt", "io"] }
