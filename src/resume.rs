@@ -210,6 +210,32 @@ pub fn peek(path: &Path) -> Result<Option<ResumeBatch>> {
     Ok(Some(batch))
 }
 
+/// Remove one exact path from pending future queue batches. Active files are untouched.
+pub fn remove_queued_path(path: &Path, target: &Path) -> Result<bool> {
+    let Some(mut batch) = peek(path)? else {
+        return Ok(false);
+    };
+    let mut removed = false;
+    for queued in &mut batch.queued_batches {
+        let before = queued.paths.len();
+        queued.paths.retain(|candidate| candidate != target);
+        let count = before - queued.paths.len();
+        if count > 0 {
+            queued.total = queued.total.saturating_sub(count);
+            removed = true;
+        }
+    }
+    batch.queued_batches.retain(|queued| !queued.paths.is_empty());
+    if removed {
+        if batch.paths.is_empty() && batch.queued_batches.is_empty() {
+            clear(path)?;
+        } else {
+            save(path, &batch)?;
+        }
+    }
+    Ok(removed)
+}
+
 pub fn clear(path: &Path) -> Result<()> {
     match fs::remove_file(path) {
         Ok(()) => Ok(()),
@@ -315,6 +341,34 @@ mod tests {
     fn missing_resume_file_is_not_an_error() {
         let dir = tempfile::tempdir().unwrap();
         assert!(peek(&dir.path().join("missing.json")).unwrap().is_none());
+    }
+
+    #[test]
+    fn removes_only_matching_paths_from_future_queue() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("resume_batch.json");
+        let active = PathBuf::from("/photos/active.jpg");
+        let remove = PathBuf::from("/photos/remove.jpg");
+        let keep = PathBuf::from("/photos/keep.jpg");
+        let batch = ResumeBatch {
+            paths: vec![active.clone()],
+            album: String::new(),
+            total: 2,
+            saved_at: 1,
+            queued_batches: vec![ResumeQueueBatch {
+                paths: vec![remove.clone(), keep.clone()],
+                album: "Later".into(),
+                total: 2,
+            }],
+        };
+        save(&path, &batch).unwrap();
+
+        assert!(remove_queued_path(&path, &remove).unwrap());
+        let saved = peek(&path).unwrap().unwrap();
+        assert_eq!(saved.paths, vec![active]);
+        assert_eq!(saved.queued_batches[0].paths, vec![keep]);
+        assert_eq!(saved.queued_batches[0].total, 1);
+        assert!(!remove_queued_path(&path, &remove).unwrap());
     }
 
     #[cfg(unix)]
