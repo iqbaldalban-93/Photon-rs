@@ -17,6 +17,7 @@ pub mod google_photos;
 pub mod history;
 mod media;
 mod metadata;
+mod watch;
 pub mod pause;
 pub mod photos_protocol;
 pub mod protox;
@@ -61,6 +62,8 @@ enum Command {
     ExifDate { path: PathBuf },
     /// Resolve the upload timestamp using configured EXIF/filename preferences.
     ResolveDate { path: PathBuf },
+    /// Monitor configured folders and upload new media as it becomes stable.
+    Watch,
     /// Upload a media file or directory to the selected Google Photos account.
     Upload {
         /// File or directory to upload.
@@ -392,6 +395,10 @@ async fn run_upload_batch(
     (uploaded, duplicates, failures, not_started, user_skipped)
 }
 
+pub(crate) async fn run_watched_upload(files: Vec<PathBuf>, settings: config::Config, album: String) -> Result<()> {
+    execute_upload(files, settings, true, album).await
+}
+
 async fn execute_upload(
     files: Vec<PathBuf>,
     settings: config::Config,
@@ -588,6 +595,10 @@ async fn main() -> Result<()> {
             let config = config::load(&config::config_path()?)?;
             let timestamp = metadata::resolve_upload_timestamp(&path, modified_unix, &config);
             println!("{timestamp}");
+        }
+        Some(Command::Watch) => {
+            let settings = config::load(&config::config_path()?)?;
+            watch::run(settings).await?;
         }
         Some(Command::Upload {
             path,
@@ -848,6 +859,14 @@ mod cli_tests {
                 .unwrap()
                 .command,
             Some(Command::SelectAccount { email }) if email == "user@example.com"
+        ));
+    }
+
+    #[test]
+    fn parses_watch_command() {
+        assert!(matches!(
+            Cli::try_parse_from(["photon", "watch"]).unwrap().command,
+            Some(Command::Watch)
         ));
     }
 

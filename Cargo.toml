@@ -33,6 +33,7 @@ url = "2"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "stream"] }
 tokio-util = { version = "0.7", features = ["rt", "io"] }
 trash = "5"
+notify = "8"
 
 [dev-dependencies]
 tempfile = "3"
