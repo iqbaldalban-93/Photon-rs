@@ -259,9 +259,9 @@ impl UploadPipeline {
 
     fn delete_local_if_requested(&self, path: &Path, config: &Config) -> Result<()> {
         if config.delete_from_host {
-            std::fs::remove_file(path).with_context(|| {
+            trash::delete(path).with_context(|| {
                 format!(
-                    "uploaded media is in the library but local deletion failed for {}",
+                    "uploaded media is in the library but moving the local copy to trash failed for {}",
                     path.display()
                 )
             })?;
