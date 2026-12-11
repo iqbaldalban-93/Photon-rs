@@ -241,6 +241,50 @@ mod tests {
         assert_eq!(peek(&path).unwrap(), Some(batch));
     }
 
+    #[test]
+    fn reads_legacy_resume_json_without_queue_field() {
+        let json = r#"{"paths":["/photos/old.jpg"],"album":"","total":1,"savedAt":1700000000}"#;
+        let batch: ResumeBatch = serde_json::from_str(json).unwrap();
+        assert!(batch.queued_batches.is_empty());
+        assert_eq!(batch.paths, vec![PathBuf::from("/photos/old.jpg")]);
+    }
+
+    #[tokio::test]
+    async fn completed_batch_keeps_future_batches_resumable() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("resume_batch.json");
+        let current = PathBuf::from("/photos/current.jpg");
+        let future = ResumeQueueBatch {
+            paths: vec![PathBuf::from("/photos/future.jpg")],
+            album: String::new(),
+            total: 1,
+        };
+        let tracker = ResumeTracker::start_with_queue(
+            path.clone(),
+            vec![current.clone()],
+            String::new(),
+            vec![future.clone()],
+        )
+        .unwrap();
+        tracker.mark_completed(&current);
+        tracker.finish(false).await.unwrap();
+
+        let saved = peek(&path).unwrap().unwrap();
+        assert!(saved.paths.is_empty());
+        assert_eq!(saved.queued_batches, vec![future.clone()]);
+
+        let next = ResumeTracker::start_with_queue(
+            path.clone(),
+            future.paths.clone(),
+            future.album,
+            Vec::new(),
+        )
+        .unwrap();
+        next.mark_completed(Path::new("/photos/future.jpg"));
+        next.finish(false).await.unwrap();
+        assert!(peek(&path).unwrap().is_none());
+    }
+
     #[tokio::test]
     async fn tracker_persists_only_incomplete_files_and_clears_on_success() {
         let dir = tempfile::tempdir().unwrap();
