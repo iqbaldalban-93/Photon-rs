@@ -656,7 +656,7 @@ async fn main() -> Result<()> {
             let before = settings.watched_folders.len();
             settings.watched_folders.retain(|folder| {
                 std::fs::canonicalize(&folder.path).map_or_else(
-                    |_| PathBuf::from(&folder.path) != target,
+                    |_| Path::new(&folder.path) != target.as_path(),
                     |existing| existing != target,
                 )
             });
@@ -945,7 +945,7 @@ mod cli_tests {
                 .unwrap()
                 .command,
             Some(Command::WatchAdd { path, album })
-                if path == PathBuf::from("./photos") && album == "Trips"
+                if path.as_path() == std::path::Path::new("./photos") && album == "Trips"
         ));
         assert!(matches!(
             Cli::try_parse_from(["photon", "watch-remove", "./photos"])
