@@ -159,8 +159,7 @@ pub fn save(path: &Path, batch: &ResumeBatch) -> Result<()> {
         .with_context(|| format!("open temporary resume file {}", temporary.display()))?;
     file.write_all(&contents)
         .with_context(|| format!("write temporary resume file {}", temporary.display()))?;
-    file.sync_all()
-        .context("sync temporary resume file")?;
+    file.sync_all().context("sync temporary resume file")?;
     drop(file);
 
     #[cfg(windows)]
