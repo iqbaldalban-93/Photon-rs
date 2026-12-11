@@ -44,7 +44,7 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 - [x] Skip a file before its upload starts with `photon upload-skip PATH` (in-flight uploads finish)
 - [x] Remove files from future persisted queue batches with `photon queue-remove PATH`
 - [x] Retry transient upload requests and automatically retry failed files once
-- [ ] Optional move-to-trash only after verified successful upload
+- [x] Optional move-to-trash only after verified successful upload
 
 ## Other workflows
 
