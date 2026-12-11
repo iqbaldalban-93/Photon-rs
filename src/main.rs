@@ -553,7 +553,11 @@ async fn main() -> Result<()> {
                 println!("No stored accounts. Import credentials before selecting an account.");
             } else {
                 for email in accounts {
-                    let marker = if email.eq_ignore_ascii_case(&settings.selected) { "*" } else { " " };
+                    let marker = if email.eq_ignore_ascii_case(&settings.selected) {
+                        "*"
+                    } else {
+                        " "
+                    };
                     println!("{marker} {email}");
                 }
             }
