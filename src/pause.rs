@@ -18,7 +18,10 @@ impl PauseController {
     }
 
     pub fn pause(&self) -> Result<()> {
-        let parent = self.path.parent().context("pause marker has no parent directory")?;
+        let parent = self
+            .path
+            .parent()
+            .context("pause marker has no parent directory")?;
         std::fs::create_dir_all(parent)
             .with_context(|| format!("create pause marker directory {}", parent.display()))?;
         std::fs::write(&self.path, b"paused")
@@ -29,7 +32,9 @@ impl PauseController {
         match std::fs::remove_file(&self.path) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(error).with_context(|| format!("remove pause marker {}", self.path.display())),
+            Err(error) => {
+                Err(error).with_context(|| format!("remove pause marker {}", self.path.display()))
+            }
         }
     }
 
