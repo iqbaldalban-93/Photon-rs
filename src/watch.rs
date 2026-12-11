@@ -61,10 +61,24 @@ pub async fn run(settings: Config) -> Result<()> {
 
     // Match the Go watcher: scan existing media on startup, then watch new changes.
     for (root, folder) in &roots {
-        for file in media::discover(root, true)? {
-            if should_queue(&file, root, &settings) {
+        let walker = walkdir::WalkDir::new(root)
+            .follow_links(false)
+            .into_iter()
+            .filter_entry(|entry| {
+                entry.depth() == 0 || (!entry.file_name().to_string_lossy().starts_with('.')
+                    && entry.file_name() != settings.exclude_pattern.as_str())
+            });
+        for entry in walker {
+            let entry = entry.with_context(|| format!("could not scan watched folder {}", root.display()))?;
+            if !entry.file_type().is_file() {
+                continue;
+            }
+            let file = entry.into_path();
+            if let Some((owner_root, _)) = owner(&file, &roots)
+                && should_queue(&file, owner_root, &settings)
+            {
                 pending.insert(file, PendingFile {
-                    folder: root.clone(),
+                    folder: owner_root.clone(),
                     deadline: now + DEBOUNCE,
                     snapshot: None,
                 });
@@ -213,7 +227,9 @@ fn owner<'a>(
 }
 
 fn should_queue(path: &Path, root: &Path, settings: &Config) -> bool {
-    if !path.starts_with(root) || !media::is_supported_media(path) {
+    if !path.starts_with(root)
+        || (!settings.disable_unsupported_files_filter && !media::is_supported_media(path))
+    {
         return false;
     }
     if path.components().any(|component| {
