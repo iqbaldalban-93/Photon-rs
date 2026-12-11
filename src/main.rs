@@ -17,13 +17,13 @@ pub mod google_photos;
 pub mod history;
 mod media;
 mod metadata;
-mod watch;
 pub mod pause;
 pub mod photos_protocol;
 pub mod protox;
 pub mod resume;
 pub mod skip;
 pub mod upload;
+mod watch;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -395,7 +395,11 @@ async fn run_upload_batch(
     (uploaded, duplicates, failures, not_started, user_skipped)
 }
 
-pub(crate) async fn run_watched_upload(files: Vec<PathBuf>, settings: config::Config, album: String) -> Result<()> {
+pub(crate) async fn run_watched_upload(
+    files: Vec<PathBuf>,
+    settings: config::Config,
+    album: String,
+) -> Result<()> {
     execute_upload(files, settings, true, album).await
 }
 

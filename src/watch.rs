@@ -1,4 +1,7 @@
-use crate::{config::{Config, WatchedFolder}, media};
+use crate::{
+    config::{Config, WatchedFolder},
+    media,
+};
 use anyhow::{Context, Result, bail};
 use notify::{Event, EventKind, RecursiveMode, Watcher};
 use std::collections::HashMap;
@@ -32,7 +35,9 @@ pub async fn run(settings: Config) -> Result<()> {
         .cloned()
         .collect::<Vec<_>>();
     if folders.is_empty() {
-        bail!("no enabled watched folders are configured; add watched_folders entries to Photon.toml");
+        bail!(
+            "no enabled watched folders are configured; add watched_folders entries to Photon.toml"
+        );
     }
 
     let (sender, mut receiver) = mpsc::unbounded_channel::<notify::Result<Event>>();
@@ -65,11 +70,14 @@ pub async fn run(settings: Config) -> Result<()> {
             .follow_links(false)
             .into_iter()
             .filter_entry(|entry| {
-                entry.depth() == 0 || (!entry.file_name().to_string_lossy().starts_with('.')
-                    && entry.file_name() != settings.exclude_pattern.as_str())
+                entry.depth() == 0
+                    || (!entry.file_name().to_string_lossy().starts_with('.')
+                        && entry.file_name() != settings.exclude_pattern.as_str())
             });
         for entry in walker {
-            let entry = entry.with_context(|| format!("could not scan watched folder {}", root.display()))?;
+            let entry = entry.with_context(|| {
+                format!("could not scan watched folder {}", root.display())
+            })?;
             if !entry.file_type().is_file() {
                 continue;
             }
@@ -77,11 +85,14 @@ pub async fn run(settings: Config) -> Result<()> {
             if let Some((owner_root, _)) = owner(&file, &roots)
                 && should_queue(&file, owner_root, &settings)
             {
-                pending.insert(file, PendingFile {
-                    folder: owner_root.clone(),
-                    deadline: now + DEBOUNCE,
-                    snapshot: None,
-                });
+                pending.insert(
+                    file,
+                    PendingFile {
+                        folder: owner_root.clone(),
+                        deadline: now + DEBOUNCE,
+                        snapshot: None,
+                    },
+                );
             }
         }
         eprintln!("Watching {} (album: {})", root.display(), folder.album);
@@ -115,8 +126,18 @@ pub async fn run(settings: Config) -> Result<()> {
                 for root in due {
                     if let Some(batch) = batches.remove(&root) {
                         if !batch.files.is_empty() {
-                            eprintln!("Uploading {} watched file(s) from {}", batch.files.len(), root.display());
-                            if let Err(error) = crate::run_watched_upload(batch.files, settings.clone(), batch.album).await {
+                            eprintln!(
+                                "Uploading {} watched file(s) from {}",
+                                batch.files.len(),
+                                root.display()
+                            );
+                            if let Err(error) = crate::run_watched_upload(
+                                batch.files,
+                                settings.clone(),
+                                batch.album,
+                            )
+                            .await
+                            {
                                 eprintln!("Watched upload batch failed: {error:#}");
                             }
                         }
@@ -147,11 +168,14 @@ fn queue_event(
         if let Some((root, _)) = owner(&path, roots)
             && should_queue(&path, root, settings)
         {
-            pending.insert(path, PendingFile {
-                folder: root.clone(),
-                deadline: Instant::now() + DEBOUNCE,
-                snapshot: None,
-            });
+            pending.insert(
+                path,
+                PendingFile {
+                    folder: root.clone(),
+                    deadline: Instant::now() + DEBOUNCE,
+                    snapshot: None,
+                },
+            );
         }
     }
 }
@@ -173,7 +197,10 @@ fn settle_pending(
         let Some(mut item) = pending.remove(&path) else {
             continue;
         };
-        if recent.get(&path).is_some_and(|seen| now.duration_since(*seen) < RECENT_TTL) {
+        if recent
+            .get(&path)
+            .is_some_and(|seen| now.duration_since(*seen) < RECENT_TTL)
+        {
             continue;
         }
         if !should_queue(&path, &item.folder, settings) {
@@ -185,7 +212,10 @@ fn settle_pending(
         if metadata.len() == 0 {
             continue;
         }
-        let snapshot = (metadata.len(), metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH));
+        let snapshot = (
+            metadata.len(),
+            metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+        );
         match item.snapshot {
             None => {
                 item.snapshot = Some(snapshot);
@@ -196,11 +226,13 @@ fn settle_pending(
                 let Some((root, folder)) = owner(&path, roots) else {
                     continue;
                 };
-                let batch = batches.entry(root.clone()).or_insert_with(|| BufferedBatch {
-                    album: folder.album.clone(),
-                    files: Vec::new(),
-                    since: now,
-                });
+                let batch = batches
+                    .entry(root.clone())
+                    .or_insert_with(|| BufferedBatch {
+                        album: folder.album.clone(),
+                        files: Vec::new(),
+                        since: now,
+                    });
                 if !batch.files.contains(&path) {
                     batch.files.push(path.clone());
                 }
@@ -239,12 +271,11 @@ fn should_queue(path: &Path, root: &Path, settings: &Config) -> bool {
         return false;
     }
     if !settings.exclude_pattern.is_empty()
-        && path
-            .strip_prefix(root)
-            .ok()
-            .is_some_and(|relative| relative.components().any(|part| {
-                part.as_os_str() == settings.exclude_pattern.as_str()
-            }))
+        && path.strip_prefix(root).ok().is_some_and(|relative| {
+            relative
+                .components()
+                .any(|part| part.as_os_str() == settings.exclude_pattern.as_str())
+        })
     {
         return false;
     }
@@ -256,11 +287,14 @@ mod tests {
     use super::*;
 
     fn folder(path: &Path, album: &str) -> (PathBuf, WatchedFolder) {
-        (path.to_path_buf(), WatchedFolder {
-            path: path.to_string_lossy().into_owned(),
-            album: album.to_owned(),
-            enabled: true,
-        })
+        (
+            path.to_path_buf(),
+            WatchedFolder {
+                path: path.to_string_lossy().into_owned(),
+                album: album.to_owned(),
+                enabled: true,
+            },
+        )
     }
 
     #[test]
@@ -276,12 +310,12 @@ mod tests {
     #[test]
     fn filters_hidden_files_and_excluded_directories() {
         let root = PathBuf::from("/photos");
-        let roots = Config {
+        let settings = Config {
             exclude_pattern: "cache".into(),
             ..Config::default()
         };
-        assert!(!should_queue(&root.join(".hidden.jpg"), &root, &roots));
-        assert!(!should_queue(&root.join("cache/photo.jpg"), &root, &roots));
-        assert!(should_queue(&root.join("trip/photo.jpg"), &root, &roots));
+        assert!(!should_queue(&root.join(".hidden.jpg"), &root, &settings));
+        assert!(!should_queue(&root.join("cache/photo.jpg"), &root, &settings));
+        assert!(should_queue(&root.join("trip/photo.jpg"), &root, &settings));
     }
 }
