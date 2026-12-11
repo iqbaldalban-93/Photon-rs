@@ -67,7 +67,7 @@ impl ResumeTracker {
     }
 
     /// Stop periodic writes and either preserve the remaining files or clear the batch.
-    pub fn finish(&self, keep_remaining: bool) -> Result<()> {
+    pub async fn finish(&self, keep_remaining: bool) -> Result<()> {
         if let Some(task) = self
             .task
             .lock()
@@ -75,6 +75,7 @@ impl ResumeTracker {
             .take()
         {
             task.abort();
+            let _ = task.await;
         }
         persist_state(&self.state)?;
         if !keep_remaining {
