@@ -37,7 +37,7 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 - [x] Bounded concurrent workers (1–32)
 - [x] Adaptive concurrency: reduce by one on transient retry; restore one worker after five clean file completions
 - [x] Streamed per-file upload byte progress with throttled updates
-- [ ] Aggregate speed, ETA, and event stream
+- [x] Aggregate transfer progress, rolling speed, ETA, and CLI progress events
 - [x] Cooperative cancellation of active upload requests and while waiting for an upload slot
 - [x] Persist incomplete batches and remaining sequential queue batches atomically; `photon resume` continues the active batch then queued batches
 - [x] Pause the worker queue between files with `photon upload-pause` / `photon upload-unpause` (in-flight requests finish)
