@@ -25,6 +25,25 @@ pub mod skip;
 pub mod upload;
 mod watch;
 
+fn update_watched_folder(
+    path: &Path,
+    update: impl FnOnce(&mut config::WatchedFolder),
+) -> Result<()> {
+    let config_file = config::config_path()?;
+    let mut settings = config::load(&config_file)?;
+    let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let folder = settings
+        .watched_folders
+        .iter_mut()
+        .find(|folder| {
+            std::fs::canonicalize(&folder.path)
+                .map_or_else(|_| Path::new(&folder.path) == target, |existing| existing == target)
+        })
+        .with_context(|| format!("watched folder was not found: {}", target.display()))?;
+    update(folder);
+    config::save(&config_file, &settings)
+}
+
 #[derive(Debug, Parser)]
 #[command(
     name = "photon",
@@ -72,6 +91,12 @@ enum Command {
     },
     /// Remove a folder from the watched-folder configuration.
     WatchRemove { path: PathBuf },
+    /// Enable monitoring for a configured folder.
+    WatchEnable { path: PathBuf },
+    /// Disable monitoring for a configured folder.
+    WatchDisable { path: PathBuf },
+    /// Change the destination album for a configured folder.
+    WatchSetAlbum { path: PathBuf, album: String },
     /// Monitor configured folders and upload new media as it becomes stable.
     Watch,
     /// Upload a media file or directory to the selected Google Photos account.
@@ -666,6 +691,19 @@ async fn main() -> Result<()> {
             config::save(&config_file, &settings)?;
             println!("Removed watched folder: {}", target.display());
         }
+        Some(Command::WatchEnable { path }) => {
+            update_watched_folder(&path, |folder| folder.enabled = true)?;
+            println!("Enabled watched folder: {}", path.display());
+        }
+        Some(Command::WatchDisable { path }) => {
+            update_watched_folder(&path, |folder| folder.enabled = false)?;
+            println!("Disabled watched folder: {}", path.display());
+        }
+        Some(Command::WatchSetAlbum { path, album }) => {
+            let album = album.trim().to_owned();
+            update_watched_folder(&path, |folder| folder.album = album)?;
+            println!("Updated watched folder album: {}", path.display());
+        }
         Some(Command::Watch) => {
             let settings = config::load(&config::config_path()?)?;
             watch::run(settings).await?;
@@ -952,6 +990,25 @@ mod cli_tests {
                 .unwrap()
                 .command,
             Some(Command::WatchRemove { path }) if path.as_path() == Path::new("./photos")
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(["photon", "watch-enable", "./photos"])
+                .unwrap()
+                .command,
+            Some(Command::WatchEnable { path }) if path.as_path() == Path::new("./photos")
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(["photon", "watch-disable", "./photos"])
+                .unwrap()
+                .command,
+            Some(Command::WatchDisable { path }) if path.as_path() == Path::new("./photos")
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(["photon", "watch-set-album", "./photos", "Trips"])
+                .unwrap()
+                .command,
+            Some(Command::WatchSetAlbum { path, album })
+                if path.as_path() == Path::new("./photos") && album == "Trips"
         ));
     }
 
