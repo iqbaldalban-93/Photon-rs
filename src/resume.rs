@@ -230,7 +230,7 @@ mod tests {
         .unwrap();
 
         tracker.mark_completed(&first);
-        tracker.finish(true).unwrap();
+        tracker.finish(true).await.unwrap();
 
         let saved = peek(&path).unwrap().unwrap();
         assert_eq!(saved.paths, vec![second]);
@@ -238,7 +238,7 @@ mod tests {
 
         let completed = ResumeTracker::start(path.clone(), saved.paths, saved.album).unwrap();
         completed.mark_completed(Path::new("/photos/two.jpg"));
-        completed.finish(false).unwrap();
+        completed.finish(false).await.unwrap();
         assert!(peek(&path).unwrap().is_none());
     }
 
