@@ -124,6 +124,45 @@ fn spawn_upload_task(
     });
 }
 
+async fn run_upload_batch(
+    files: Vec<PathBuf>,
+    context: UploadTaskContext,
+    workers: usize,
+) -> (usize, usize, Vec<(PathBuf, String)>, usize) {
+    let mut pending = files.into_iter();
+    let mut tasks = tokio::task::JoinSet::new();
+    for _ in 0..workers.clamp(1, 32) {
+        if let Some(file) = pending.next() {
+            spawn_upload_task(&mut tasks, context.clone(), file);
+        }
+    }
+
+    let mut uploaded = 0usize;
+    let mut duplicates = 0usize;
+    let mut failures = Vec::new();
+    while let Some(joined) = tasks.join_next().await {
+        match joined {
+            Ok((file, Ok(outcome))) => {
+                if outcome.uploaded {
+                    uploaded += 1;
+                } else if outcome.already_in_library {
+                    duplicates += 1;
+                }
+                println!("Completed {} ({})", file.display(), outcome.media_key);
+            }
+            Ok((file, Err(error))) => failures.push((file, format!("{error:#}"))),
+            Err(error) => failures.push((PathBuf::new(), format!("upload worker failed: {error}"))),
+        }
+        if !context.cancellation.is_cancelled() {
+            if let Some(file) = pending.next() {
+                spawn_upload_task(&mut tasks, context.clone(), file);
+            }
+        }
+    }
+    let not_started = pending.count();
+    (uploaded, duplicates, failures, not_started)
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -211,52 +250,54 @@ async fn main() -> Result<()> {
                 cancellation: cancellation.clone(),
                 progress: Some(progress.clone()),
             };
-            let mut pending = files.into_iter();
-            let mut tasks = tokio::task::JoinSet::new();
             let workers = usize::from(settings.upload_threads).clamp(1, 32);
-            for _ in 0..workers {
-                if let Some(file) = pending.next() {
-                    spawn_upload_task(&mut tasks, context.clone(), file);
-                }
-            }
-            let mut uploaded = 0usize;
-            let mut duplicates = 0usize;
-            let mut failures = Vec::new();
-            while let Some(joined) = tasks.join_next().await {
-                match joined {
-                    Ok((file, Ok(outcome))) => {
-                        if outcome.uploaded {
-                            uploaded += 1;
-                        } else if outcome.already_in_library {
-                            duplicates += 1;
+            let (mut uploaded, mut duplicates, mut failures, mut skipped) =
+                run_upload_batch(files, context.clone(), workers).await;
+
+            if settings.auto_retry_failed && !failures.is_empty() && !cancellation.is_cancelled() {
+                let failed_paths = failures
+                    .iter()
+                    .filter_map(|(path, _)| (!path.as_os_str().is_empty()).then_some(path.clone()))
+                    .collect::<Vec<_>>();
+                if !failed_paths.is_empty() {
+                    eprintln!(
+                        "Retrying {} failed upload(s) in 10 seconds.",
+                        failed_paths.len()
+                    );
+                    let retry_delay = tokio::time::sleep(std::time::Duration::from_secs(10));
+                    tokio::pin!(retry_delay);
+                    tokio::select! {
+                        _ = cancellation.cancelled() => {}
+                        _ = &mut retry_delay => {
+                            let (retry_uploaded, retry_duplicates, retry_failures, retry_skipped) =
+                                run_upload_batch(failed_paths, context.clone(), workers).await;
+                            uploaded += retry_uploaded;
+                            duplicates += retry_duplicates;
+                            skipped += retry_skipped;
+                            failures = retry_failures;
                         }
-                        println!("Completed {} ({})", file.display(), outcome.media_key);
-                    }
-                    Ok((file, Err(error))) => {
-                        if cancellation.is_cancelled() {
-                            eprintln!("Cancelled {}: {error}", file.display());
-                        } else {
-                            failures.push(format!("{}: {error:#}", file.display()));
-                        }
-                    }
-                    Err(error) => failures.push(format!("upload worker failed: {error}")),
-                }
-                if !cancellation.is_cancelled() {
-                    if let Some(file) = pending.next() {
-                        spawn_upload_task(&mut tasks, context.clone(), file);
                     }
                 }
             }
-            let skipped = pending.count();
             signal_task.abort();
             println!(
                 "Complete: {uploaded} uploaded, {duplicates} already in library, {skipped} not started."
             );
             if !failures.is_empty() {
+                let details = failures
+                    .iter()
+                    .map(|(path, error)| {
+                        if path.as_os_str().is_empty() {
+                            error.clone()
+                        } else {
+                            format!("{}: {error}", path.display())
+                        }
+                    })
+                    .collect::<Vec<_>>();
                 anyhow::bail!(
                     "{} upload(s) failed:\n{}",
                     failures.len(),
-                    failures.join("\n")
+                    details.join("\n")
                 );
             }
             if cancellation.is_cancelled() {
