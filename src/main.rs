@@ -133,8 +133,130 @@ struct UploadTaskContext {
     pause: Arc<pause::PauseController>,
     skip: Arc<skip::SkipController>,
     progress: Option<upload::ProgressCallback>,
+    aggregate: AggregateProgress,
     concurrency: Arc<concurrency::AdaptiveConcurrency>,
     resume: Arc<resume::ResumeTracker>,
+}
+
+#[derive(Clone)]
+struct AggregateProgress {
+    state: Arc<std::sync::Mutex<AggregateProgressState>>,
+}
+
+struct AggregateProgressState {
+    sizes: std::collections::HashMap<PathBuf, u64>,
+    transferred: std::collections::HashMap<PathBuf, u64>,
+    completed: std::collections::HashSet<PathBuf>,
+    total_bytes: u64,
+    samples: std::collections::VecDeque<(std::time::Instant, u64)>,
+    last_emit: std::time::Instant,
+}
+
+impl AggregateProgress {
+    fn new(files: &[PathBuf]) -> Self {
+        let sizes = files
+            .iter()
+            .filter_map(|path| {
+                std::fs::metadata(path)
+                    .ok()
+                    .map(|metadata| (path.clone(), metadata.len()))
+            })
+            .collect::<std::collections::HashMap<_, _>>();
+        let total_bytes = sizes.values().copied().sum();
+        Self {
+            state: Arc::new(std::sync::Mutex::new(AggregateProgressState {
+                sizes,
+                transferred: std::collections::HashMap::new(),
+                completed: std::collections::HashSet::new(),
+                total_bytes,
+                samples: std::collections::VecDeque::new(),
+                last_emit: std::time::Instant::now() - std::time::Duration::from_secs(1),
+            })),
+        }
+    }
+
+    fn update(&self, path: &std::path::Path, event: &upload::UploadProgress) {
+        if event.bytes_total == 0 {
+            return;
+        }
+        let mut state = self.state.lock().expect("progress mutex poisoned");
+        state.transferred.insert(
+            path.to_path_buf(),
+            event.bytes_uploaded.min(event.bytes_total),
+        );
+        Self::emit_if_due(&mut state);
+    }
+
+    fn complete(&self, path: &std::path::Path, uploaded: bool) {
+        let mut state = self.state.lock().expect("progress mutex poisoned");
+        if !uploaded {
+            if let Some(size) = state.sizes.get(path).copied() {
+                state.total_bytes = state.total_bytes.saturating_sub(size);
+            }
+            state.transferred.remove(path);
+        } else if let Some(size) = state.sizes.get(path).copied() {
+            state.transferred.insert(path.to_path_buf(), size);
+        }
+        state.completed.insert(path.to_path_buf());
+        Self::emit_if_due(&mut state);
+    }
+
+    fn skip(&self, path: &std::path::Path) {
+        self.complete(path, false);
+    }
+
+    fn emit_if_due(state: &mut AggregateProgressState) {
+        let now = std::time::Instant::now();
+        if now.duration_since(state.last_emit) < std::time::Duration::from_millis(500) {
+            return;
+        }
+        state.last_emit = now;
+        let transferred = state.transferred.values().copied().sum::<u64>();
+        state.samples.push_back((now, transferred));
+        while state.samples.len() > 2
+            && now.duration_since(state.samples[1].0) > std::time::Duration::from_secs(5)
+        {
+            state.samples.pop_front();
+        }
+        let speed = state.samples.front().and_then(|(start, first)| {
+            let elapsed = now.duration_since(*start).as_secs_f64();
+            (elapsed >= 1.0).then(|| {
+                transferred.saturating_sub(*first) as f64 / elapsed
+            })
+        }).unwrap_or(0.0);
+        let remaining = state.total_bytes.saturating_sub(transferred);
+        let eta = if speed > 0.0 {
+            let seconds = (remaining as f64 / speed).ceil() as u64;
+            format!("{}m {:02}s", seconds / 60, seconds % 60)
+        } else {
+            "calculating".to_owned()
+        };
+        let percent = if state.total_bytes == 0 {
+            100.0
+        } else {
+            (transferred as f64 / state.total_bytes as f64 * 100.0).min(100.0)
+        };
+        eprintln!(
+            "Progress: {}/{} files, {:.1}% ({}/{}), {:.2} MiB/s, ETA {}",
+            state.completed.len(),
+            state.sizes.len(),
+            percent,
+            format_bytes(transferred),
+            format_bytes(state.total_bytes),
+            speed / 1_048_576.0,
+            eta
+        );
+    }
+}
+
+fn format_bytes(bytes: u64) -> String {
+    if bytes >= 1_048_576 {
+        format!("{:.1} MiB", bytes as f64 / 1_048_576.0)
+    } else if bytes >= 1024 {
+        format!("{:.1} KiB", bytes as f64 / 1024.0)
+    } else {
+        format!("{bytes} B")
+    }
 }
 
 fn report_limit_change(change: Option<(usize, usize)>) {
@@ -168,6 +290,7 @@ fn spawn_upload_task(
         match context.skip.take_requested(&file) {
             Ok(true) => {
                 context.resume.mark_completed(&file);
+                context.aggregate.skip(&file);
                 context.concurrency.release();
                 return (file, Ok(None));
             }
@@ -182,7 +305,10 @@ fn spawn_upload_task(
         let retry_tracker = last_retry_attempt.clone();
         let concurrency = context.concurrency.clone();
         let original_progress = context.progress.clone();
+        let aggregate = context.aggregate.clone();
+        let progress_path = file.clone();
         let progress: upload::ProgressCallback = Arc::new(move |event| {
+            aggregate.update(&progress_path, &event);
             if event.attempt > 1
                 && retry_tracker.fetch_max(event.attempt, Ordering::Relaxed) < event.attempt
             {
@@ -206,8 +332,9 @@ fn spawn_upload_task(
             .await
             .map(Some);
 
-        if matches!(&result, Ok(Some(_))) {
+        if let Ok(Some(outcome)) = &result {
             context.resume.mark_completed(&file);
+            context.aggregate.complete(&file, outcome.uploaded);
             report_limit_change(context.concurrency.report_success());
         }
         context.concurrency.release();
@@ -306,6 +433,7 @@ async fn execute_upload_with_queue(
     let workers = usize::from(settings.upload_threads).clamp(1, 32);
     let concurrency = concurrency::AdaptiveConcurrency::new(workers);
     eprintln!("Upload concurrency: {workers}/{workers}");
+    let aggregate = AggregateProgress::new(&files);
     let context = UploadTaskContext {
         pipeline,
         account,
@@ -319,6 +447,7 @@ async fn execute_upload_with_queue(
             skip::SkipController::default_path()?,
         )),
         progress: Some(progress),
+        aggregate,
         concurrency,
         resume: tracker.clone(),
     };
