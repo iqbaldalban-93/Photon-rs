@@ -18,6 +18,7 @@ pub mod history;
 mod media;
 mod metadata;
 pub mod photos_protocol;
+pub mod pause;
 pub mod protox;
 pub mod resume;
 pub mod upload;
@@ -83,6 +84,10 @@ enum Command {
         /// Exact path as shown by the saved queue.
         path: PathBuf,
     },
+    /// Pause workers before they start the next file (in-flight uploads finish).
+    UploadPause,
+    /// Allow paused upload workers to continue.
+    UploadUnpause,
     /// Resume the last interrupted or incomplete upload batch.
     Resume,
     /// Create an album, optionally attaching media keys.
@@ -122,6 +127,7 @@ struct UploadTaskContext {
     config: config::Config,
     always_deduplicate: bool,
     cancellation: CancellationToken,
+    pause: Arc<pause::PauseController>,
     progress: Option<upload::ProgressCallback>,
     concurrency: Arc<concurrency::AdaptiveConcurrency>,
     resume: Arc<resume::ResumeTracker>,
@@ -139,6 +145,9 @@ fn spawn_upload_task(
     file: PathBuf,
 ) {
     tasks.spawn(async move {
+        if let Err(error) = context.pause.wait_until_unpaused(&context.cancellation).await {
+            return (file, Err(error));
+        }
         if !context.concurrency.acquire(&context.cancellation).await {
             return (
                 file,
@@ -276,6 +285,7 @@ async fn execute_upload_with_queue(
         config: settings.clone(),
         always_deduplicate,
         cancellation: cancellation.clone(),
+        pause: Arc::new(pause::PauseController::new(pause::PauseController::default_path()?)),
         progress: Some(progress),
         concurrency,
         resume: tracker.clone(),
@@ -443,6 +453,16 @@ async fn main() -> Result<()> {
                     path.display()
                 );
             }
+        }
+        Some(Command::UploadPause) => {
+            let controller = pause::PauseController::new(pause::PauseController::default_path()?);
+            controller.pause()?;
+            println!("Uploads paused before the next file. In-flight uploads will finish.");
+        }
+        Some(Command::UploadUnpause) => {
+            let controller = pause::PauseController::new(pause::PauseController::default_path()?);
+            controller.unpause()?;
+            println!("Upload queue unpaused.");
         }
         Some(Command::Resume) => {
             let batch = resume::peek(&resume::default_path()?)?
@@ -615,6 +635,18 @@ mod cli_tests {
                 recursive: true,
                 always_deduplicate: true,
             }) if paths == [PathBuf::from("./first"), PathBuf::from("./second")]
+        ));
+    }
+
+    #[test]
+    fn parses_upload_pause_commands() {
+        assert!(matches!(
+            Cli::try_parse_from(["photon", "upload-pause"]).unwrap().command,
+            Some(Command::UploadPause)
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(["photon", "upload-unpause"]).unwrap().command,
+            Some(Command::UploadUnpause)
         ));
     }
 
