@@ -167,6 +167,7 @@ fn spawn_upload_task(
 
         match context.skip.take_requested(&file) {
             Ok(true) => {
+                context.resume.mark_completed(&file);
                 context.concurrency.release();
                 return (file, Ok(None));
             }
