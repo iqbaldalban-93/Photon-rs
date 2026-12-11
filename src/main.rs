@@ -617,7 +617,7 @@ async fn main() -> Result<()> {
             }
             for folder in settings.watched_folders {
                 println!(
-                    "{}\\t{}\\t{}",
+                    "{}\t{}\t{}",
                     if folder.enabled { "enabled" } else { "disabled" },
                     folder.path,
                     folder.album

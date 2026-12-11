@@ -75,9 +75,8 @@ pub async fn run(settings: Config) -> Result<()> {
                         && entry.file_name() != settings.exclude_pattern.as_str())
             });
         for entry in walker {
-            let entry = entry.with_context(|| {
-                format!("could not scan watched folder {}", root.display())
-            })?;
+            let entry = entry
+                .with_context(|| format!("could not scan watched folder {}", root.display()))?;
             if !entry.file_type().is_file() {
                 continue;
             }
@@ -315,7 +314,11 @@ mod tests {
             ..Config::default()
         };
         assert!(!should_queue(&root.join(".hidden.jpg"), &root, &settings));
-        assert!(!should_queue(&root.join("cache/photo.jpg"), &root, &settings));
+        assert!(!should_queue(
+            &root.join("cache/photo.jpg"),
+            &root,
+            &settings
+        ));
         assert!(should_queue(&root.join("trip/photo.jpg"), &root, &settings));
     }
 }
