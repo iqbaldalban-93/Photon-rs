@@ -40,7 +40,8 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 - [ ] Aggregate speed, ETA, and event stream
 - [x] Cooperative cancellation of active upload requests and while waiting for an upload slot
 - [x] Persist incomplete batches and remaining sequential queue batches atomically; `photon resume` continues the active batch then queued batches
-- [ ] Pause active uploads and skip active files
+- [x] Pause the worker queue between files with `photon upload-pause` / `photon upload-unpause` (in-flight requests finish)
+- [ ] Skip active files
 - [x] Remove files from future persisted queue batches with `photon queue-remove PATH`
 - [x] Retry transient upload requests and automatically retry failed files once
 - [ ] Optional move-to-trash only after verified successful upload
