@@ -353,7 +353,10 @@ mod tests {
             fs::read(current.join("history.db")).unwrap(),
             b"current history"
         );
-        assert!(!old.exists());
+        assert_eq!(
+            fs::read(old.join("history.db")).unwrap(),
+            b"old history"
+        );
     }
 
     #[test]
