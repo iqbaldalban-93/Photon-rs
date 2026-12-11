@@ -48,7 +48,8 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 
 ## Other workflows
 
-- [ ] Watched folders with settle/debounce behavior
+- [x] Watched-folder monitoring with settle/debounce behavior, recursive discovery, configured albums, and startup scan
+- [x] Watched-folder CLI management: add/list/remove/enable/disable and album reassignment
 - [ ] Account-to-account library sync with per-target durable history
 - [ ] Browser library server and web UI
 - [ ] Desktop UI, tray lifecycle, and system notifications
