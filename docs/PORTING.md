@@ -50,7 +50,7 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 
 - [x] Watched-folder monitoring with settle/debounce behavior, recursive discovery, configured albums, and startup scan
 - [x] Watched-folder CLI management: add/list/remove/enable/disable and album reassignment
-- [ ] Account-to-account library sync with per-target durable history
+- [x] Account-sync engine core: source/target/history traits, per-target SHA-1 duplicate lookup, bounded workers, temporary downloads, pause/resume/cancel, and status accounting\n- [ ] Google Photos source/target adapters, durable per-target sync-history schema, and account-sync CLI
 - [ ] Browser library server and web UI
 - [ ] Desktop UI, tray lifecycle, and system notifications
 - [ ] Terminal dashboard and keyboard navigation
