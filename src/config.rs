@@ -143,10 +143,76 @@ impl Config {
     }
 }
 
+const PORTABLE_DATA_DIR: &str = "data";
+const PORTABLE_DATA_FILES: &[&str] = &[
+    "history.db",
+    "history.db-wal",
+    "history.db-shm",
+    "library-web.config",
+    "resume_batch.json",
+    "library-data",
+];
+
+fn migrate_portable_data(executable_dir: &Path) -> Result<()> {
+    let data_dir = executable_dir.join(PORTABLE_DATA_DIR);
+    let portable_config = data_dir.join("Photon.config");
+    let portable_toml = data_dir.join("Photon.toml");
+    let old_config = executable_dir.join("Photon.config");
+
+    if !portable_config.exists() && !portable_toml.exists() && old_config.exists() {
+        fs::create_dir_all(&data_dir).with_context(|| {
+            format!("failed to create portable data directory {}", data_dir.display())
+        })?;
+        migrate_if_missing(&old_config, &portable_config)?;
+        if portable_config.exists() {
+            for name in PORTABLE_DATA_FILES {
+                migrate_if_missing(&executable_dir.join(name), &data_dir.join(name))?;
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn config_path() -> Result<PathBuf> {
+    if let Some(path) = portable_config_path_from_executable()? {
+        return Ok(path);
+    }
     let dirs = directories::ProjectDirs::from("com", "DalBan", "Photon")
         .context("could not determine the user config directory")?;
     Ok(dirs.config_dir().join("Photon.toml"))
+}
+
+fn portable_config_path_from_executable() -> Result<Option<PathBuf>> {
+    let Ok(executable) = std::env::current_exe() else {
+        return Ok(None);
+    };
+    let Some(executable_dir) = executable.parent() else {
+        return Ok(None);
+    };
+    migrate_portable_data(executable_dir)?;
+    if data_dir.join("Photon.config").exists() || data_dir.join("Photon.toml").exists() {
+        Ok(Some(data_dir.join("Photon.toml")))
+    } else {
+        Ok(None)
+    }
+}
+
+fn migrate_if_missing(source: &Path, destination: &Path) -> Result<()> {
+    if !source.exists() || destination.exists() {
+        return Ok(());
+    }
+    if let Some(parent) = destination.parent() {
+        fs::create_dir_all(parent).with_context(|| {
+            format!("failed to create migration directory {}", parent.display())
+        })?;
+    }
+    match fs::rename(source, destination) {
+        Ok(()) => Ok(()),
+        Err(error) if destination.exists() => Ok(()),
+        Err(error) => Err(error).with_context(|| {
+            format!("failed to migrate {} to {}", source.display(), destination.display())
+        }),
+    }
 }
 
 pub fn load(path: &Path) -> Result<Config> {
@@ -212,6 +278,42 @@ pub fn save(path: &Path, config: &Config) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn migrates_portable_go_data_files_without_overwriting_existing_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let executable_dir = dir.path().join("app");
+        let data_dir = executable_dir.join("data");
+        fs::create_dir_all(&executable_dir).unwrap();
+        fs::write(executable_dir.join("Photon.config"), "recursive: true\\n").unwrap();
+        fs::write(executable_dir.join("history.db"), b"legacy history").unwrap();
+        fs::write(executable_dir.join("resume_batch.json"), b"legacy resume").unwrap();
+        fs::create_dir_all(executable_dir.join("library-data")).unwrap();
+        fs::write(executable_dir.join("library-data/index.db"), b"index").unwrap();
+        fs::create_dir_all(&data_dir).unwrap();
+        fs::write(data_dir.join("history.db"), b"newer history").unwrap();
+
+        migrate_portable_data(&executable_dir).unwrap();
+
+        assert!(data_dir.join("Photon.config").exists());
+        assert_eq!(fs::read(data_dir.join("history.db")).unwrap(), b"newer history");
+        assert_eq!(
+            fs::read(data_dir.join("resume_batch.json")).unwrap(),
+            b"legacy resume"
+        );
+        assert!(data_dir.join("library-data/index.db").exists());
+        assert!(!executable_dir.join("Photon.config").exists());
+        assert!(!executable_dir.join("resume_batch.json").exists());
+    }
+
+    #[test]
+    fn does_not_migrate_portable_files_without_legacy_config() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("history.db"), b"history").unwrap();
+        migrate_portable_data(dir.path()).unwrap();
+        assert!(dir.path().join("history.db").exists());
+        assert!(!dir.path().join("data").exists());
+    }
 
     #[test]
     fn redaction_never_exposes_account_tokens() {
