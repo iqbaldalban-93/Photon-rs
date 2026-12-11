@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::UNIX_EPOCH;
 use tokio_util::sync::CancellationToken;
 
+pub mod account_sync;
 pub mod albums;
 pub mod auth;
 pub mod concurrency;
