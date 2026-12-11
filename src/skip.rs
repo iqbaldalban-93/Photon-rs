@@ -18,8 +18,9 @@ impl SkipController {
     }
 
     pub fn request(&self, path: &Path) -> Result<()> {
-        fs::create_dir_all(&self.directory)
-            .with_context(|| format!("create upload skip directory {}", self.directory.display()))?;
+        fs::create_dir_all(&self.directory).with_context(|| {
+            format!("create upload skip directory {}", self.directory.display())
+        })?;
         let marker = self.marker_path(path)?;
         fs::write(&marker, b"skip")
             .with_context(|| format!("write upload skip request for {}", path.display()))
