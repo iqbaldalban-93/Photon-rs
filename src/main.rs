@@ -206,7 +206,6 @@ async fn run_upload_batch(
     (uploaded, duplicates, failures, not_started)
 }
 
-
 async fn execute_upload(
     files: Vec<PathBuf>,
     settings: config::Config,
@@ -283,7 +282,9 @@ async fn execute_upload(
     }
 
     signal_task.abort();
-    tracker.finish(!failures.is_empty() || cancellation.is_cancelled()).await?;
+    tracker
+        .finish(!failures.is_empty() || cancellation.is_cancelled())
+        .await?;
     println!(
         "Complete: {uploaded} uploaded, {duplicates} already in library, {skipped} not started."
     );
@@ -372,7 +373,11 @@ async fn main() -> Result<()> {
             let batch = resume::peek(&resume::default_path()?)?
                 .context("no resumable upload batch found")?;
             let settings = config::load(&config::config_path()?)?;
-            println!("Resuming {} of {} original file(s).", batch.paths.len(), batch.total);
+            println!(
+                "Resuming {} of {} original file(s).",
+                batch.paths.len(),
+                batch.total
+            );
             execute_upload(batch.paths, settings, false, batch.album).await?;
         }
         Some(Command::CreateAlbum { name, media_keys }) => {
