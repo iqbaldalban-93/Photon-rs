@@ -184,16 +184,25 @@ pub fn config_path() -> Result<PathBuf> {
 }
 
 fn migrate_legacy_config_dir(config_dir: &Path) -> Result<()> {
-    let Some(parent) = config_dir.parent() else { return Ok(()); };
+    let Some(parent) = config_dir.parent() else {
+        return Ok(());
+    };
     let legacy_dir = parent.join("gotohp");
     if legacy_dir.exists() {
         if !config_dir.exists() {
             fs::rename(&legacy_dir, config_dir).with_context(|| {
-                format!("failed to migrate legacy config directory {} to {}", legacy_dir.display(), config_dir.display())
+                format!(
+                    "failed to migrate legacy config directory {} to {}",
+                    legacy_dir.display(),
+                    config_dir.display()
+                )
             })?;
         } else {
             for entry in fs::read_dir(&legacy_dir).with_context(|| {
-                format!("failed to read legacy config directory {}", legacy_dir.display())
+                format!(
+                    "failed to read legacy config directory {}",
+                    legacy_dir.display()
+                )
             })? {
                 let entry = entry?;
                 migrate_if_missing(&entry.path(), &config_dir.join(entry.file_name()))?;
@@ -201,14 +210,24 @@ fn migrate_legacy_config_dir(config_dir: &Path) -> Result<()> {
             let _ = fs::remove_dir(&legacy_dir);
         }
     }
-    migrate_if_missing(&config_dir.join("gotohp.config"), &config_dir.join("Photon.config"))?;
+    migrate_if_missing(
+        &config_dir.join("gotohp.config"),
+        &config_dir.join("Photon.config"),
+    )?;
     Ok(())
 }
 
 fn portable_config_path_from_executable() -> Result<Option<PathBuf>> {
-    let Ok(executable) = std::env::current_exe() else { return Ok(None); };
-    let Some(executable_dir) = executable.parent() else { return Ok(None); };
-    migrate_if_missing(&executable_dir.join("gotohp.config"), &executable_dir.join("Photon.config"))?;
+    let Ok(executable) = std::env::current_exe() else {
+        return Ok(None);
+    };
+    let Some(executable_dir) = executable.parent() else {
+        return Ok(None);
+    };
+    migrate_if_missing(
+        &executable_dir.join("gotohp.config"),
+        &executable_dir.join("Photon.config"),
+    )?;
     migrate_portable_data(executable_dir)?;
     let data_dir = executable_dir.join(PORTABLE_DATA_DIR);
     if data_dir.join("Photon.config").exists() || data_dir.join("Photon.toml").exists() {
@@ -231,7 +250,11 @@ fn migrate_if_missing(source: &Path, destination: &Path) -> Result<()> {
         Ok(()) => Ok(()),
         Err(_) if destination.exists() => Ok(()),
         Err(error) => Err(error).with_context(|| {
-            format!("failed to migrate {} to {}", source.display(), destination.display())
+            format!(
+                "failed to migrate {} to {}",
+                source.display(),
+                destination.display()
+            )
         }),
     }
 }
@@ -323,7 +346,10 @@ mod tests {
         fs::write(current.join("history.db"), b"current history").unwrap();
         migrate_legacy_config_dir(&current).unwrap();
         assert!(current.join("Photon.config").exists());
-        assert_eq!(fs::read(current.join("history.db")).unwrap(), b"current history");
+        assert_eq!(
+            fs::read(current.join("history.db")).unwrap(),
+            b"current history"
+        );
         assert!(!old.exists());
     }
 
@@ -344,7 +370,10 @@ mod tests {
         migrate_portable_data(&executable_dir).unwrap();
 
         assert!(data_dir.join("Photon.config").exists());
-        assert_eq!(fs::read(data_dir.join("history.db")).unwrap(), b"newer history");
+        assert_eq!(
+            fs::read(data_dir.join("history.db")).unwrap(),
+            b"newer history"
+        );
         assert_eq!(
             fs::read(data_dir.join("resume_batch.json")).unwrap(),
             b"legacy resume"
