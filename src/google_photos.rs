@@ -31,6 +31,7 @@ pub struct GooglePhotosClient {
     tokens: Arc<dyn AccessTokenProvider>,
     language: String,
     user_agent: String,
+    upload_endpoint: String,
 }
 
 impl GooglePhotosClient {
@@ -79,6 +80,7 @@ impl GooglePhotosClient {
                 language
             },
             user_agent,
+            upload_endpoint: UPLOAD_TOKEN_ENDPOINT.to_owned(),
         })
     }
 
@@ -311,7 +313,7 @@ impl UploadApi for GooglePhotosClient {
                 .context("get Google Photos bearer token")?;
             let request = self
                 .client
-                .put(UPLOAD_TOKEN_ENDPOINT)
+                .put(&self.upload_endpoint)
                 .query(&[("upload_id", upload_token)])
                 .header("Content-Length", file_size)
                 .header(ACCEPT_ENCODING, "gzip")
@@ -409,6 +411,59 @@ mod upload_retry_tests {
     use super::*;
 
     #[test]
+
+    #[tokio::test]
+    async fn retries_transient_upload_response_and_reopens_file() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            for status in [503, 200] {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut request = Vec::new();
+                let mut byte = [0_u8; 1];
+                while !request.ends_with(b"\r\n\r\n") {
+                    stream.read_exact(&mut byte).await.unwrap();
+                    request.push(byte[0]);
+                }
+                let headers = String::from_utf8_lossy(&request);
+                let content_length = headers.lines().find_map(|line| {
+                    let (name, value) = line.split_once(':')?;
+                    name.eq_ignore_ascii_case("content-length")
+                        .then(|| value.trim().parse::<usize>().unwrap())
+                }).unwrap_or(0);
+                let mut body = vec![0; content_length];
+                stream.read_exact(&mut body).await.unwrap();
+                let response_body = if status == 200 { b"finalize-token".as_slice() } else { b"" };
+                let reason = if status == 200 { "OK" } else { "Service Unavailable" };
+                let response = format!(
+                    "HTTP/1.1 {status} {reason}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    response_body.len()
+                );
+                stream.write_all(response.as_bytes()).await.unwrap();
+                stream.write_all(response_body).await.unwrap();
+            }
+        });
+
+        struct StaticToken;
+        #[async_trait]
+        impl AccessTokenProvider for StaticToken {
+            async fn bearer_token(&self) -> Result<String> { Ok("test-token".into()) }
+            async fn invalidate(&self) {}
+        }
+
+        let mut client = GooglePhotosClient::new(None, Arc::new(StaticToken), "en_US").unwrap();
+        client.upload_endpoint = format!("http://{address}/upload");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("retry.jpg");
+        tokio::fs::write(&path, b"small image payload").await.unwrap();
+
+        let response = client.upload_file(&path, "upload-id", None).await.unwrap();
+        assert_eq!(response, b"finalize-token");
+        server.await.unwrap();
+    }
+
     fn retries_only_transient_upload_statuses() {
         assert!(is_retryable_upload_status(
             reqwest::StatusCode::INTERNAL_SERVER_ERROR
