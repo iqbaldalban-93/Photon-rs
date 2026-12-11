@@ -618,7 +618,11 @@ async fn main() -> Result<()> {
             for folder in settings.watched_folders {
                 println!(
                     "{}\t{}\t{}",
-                    if folder.enabled { "enabled" } else { "disabled" },
+                    if folder.enabled {
+                        "enabled"
+                    } else {
+                        "disabled"
+                    },
                     folder.path,
                     folder.album
                 );
@@ -931,7 +935,9 @@ mod cli_tests {
     #[test]
     fn parses_watched_folder_management_commands() {
         assert!(matches!(
-            Cli::try_parse_from(["photon", "watch-list"]).unwrap().command,
+            Cli::try_parse_from(["photon", "watch-list"])
+                .unwrap()
+                .command,
             Some(Command::WatchList)
         ));
         assert!(matches!(
