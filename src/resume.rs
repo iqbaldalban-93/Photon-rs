@@ -225,7 +225,9 @@ pub fn remove_queued_path(path: &Path, target: &Path) -> Result<bool> {
             removed = true;
         }
     }
-    batch.queued_batches.retain(|queued| !queued.paths.is_empty());
+    batch
+        .queued_batches
+        .retain(|queued| !queued.paths.is_empty());
     if removed {
         if batch.paths.is_empty() && batch.queued_batches.is_empty() {
             clear(path)?;
