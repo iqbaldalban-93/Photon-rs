@@ -8,7 +8,7 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 - [x] Supported-media extension scanner and signature checks for ambiguous `.ts`, `.mod`, and `.tod` files
 - [x] Rust configuration model, defaults, validation, TOML persistence, and config-path resolution
 - [x] Import legacy Go YAML `Photon.config` into TOML on first load (source file preserved)
-- [ ] Portable data directory and full Go data-directory migration
+- [x] Portable `data` directory detection and Go data-file migration (history, resume state, library data, and config)
 - [x] SQLite upload-history v2 schema, account-scoped lookup/record/count/clear, and legacy single-account Go table import (source table preserved)
 - [x] SHA-1 file fingerprinting (canonical path, size, mtime, content hash)
 - [x] Persistent fingerprint cache and hash reuse
