@@ -36,9 +36,12 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 - [ ] Queue batches sequentially
 - [x] Bounded concurrent workers (1–32)
 - [ ] Adaptive concurrency on retry/success
-- [x] Streamed per-file upload byte progress with throttled updates\n- [ ] Aggregate speed, ETA, and event stream
-- [x] Cooperative cancellation of active upload requests\n- [ ] Pause, resume, skip, and queued-file removal
-- [x] Retry transient upload requests and automatically retry failed files once\n- [ ] Persist resumable batches
+- [x] Streamed per-file upload byte progress with throttled updates
+- [ ] Aggregate speed, ETA, and event stream
+- [x] Cooperative cancellation of active upload requests
+- [ ] Pause, resume, skip, and queued-file removal
+- [x] Retry transient upload requests and automatically retry failed files once
+- [ ] Persist resumable batches
 - [ ] Optional move-to-trash only after verified successful upload
 
 ## Other workflows
@@ -53,11 +56,11 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 
 - [x] Unit tests for configuration defaults, validation, persistence, legacy YAML migration, media detection, and filename timestamps
 - [x] Unit tests for EXIF metadata, timezone offsets, and upload timestamp fallback
-- [ ] Unit tests for upload history
+- [x] Unit tests for upload history (account isolation, identity lookup, idempotent legacy import, fresh-record precedence, and clear)
 - [ ] Mocked HTTP tests for authentication and upload protocol
 - [x] Unit tests for album Protocol Buffers request/response layouts
 - [ ] Integration tests for queue interruption and restart recovery
-- [ ] Cross-platform CI (Linux, Windows, macOS)
+- [x] Cross-platform CI (Linux, Windows, macOS)
 - [ ] Documented migration and backup procedure
 
 ## Porting principles
