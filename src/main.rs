@@ -951,7 +951,7 @@ mod cli_tests {
             Cli::try_parse_from(["photon", "watch-remove", "./photos"])
                 .unwrap()
                 .command,
-            Some(Command::WatchRemove { path }) if path == PathBuf::from("./photos")
+            Some(Command::WatchRemove { path }) if path.as_path() == Path::new("./photos")
         ));
     }
 
