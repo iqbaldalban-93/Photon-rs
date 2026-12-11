@@ -318,10 +318,7 @@ impl UploadApi for GooglePhotosClient {
 
             let response = match request.send().await {
                 Ok(response) => response,
-                Err(error) if attempt <= MAX_RETRIES => {
-                    let _ = error;
-                    continue;
-                }
+                Err(_error) if attempt <= MAX_RETRIES => continue,
                 Err(error) => return Err(error).context("Google Photos upload request failed"),
             };
 
@@ -330,9 +327,7 @@ impl UploadApi for GooglePhotosClient {
             }
             if !response.status().is_success() {
                 let status = response.status();
-                let retryable = status.is_server_error()
-                    || status == reqwest::StatusCode::TOO_MANY_REQUESTS
-                    || status == reqwest::StatusCode::REQUEST_TIMEOUT;
+                let retryable = is_retryable_upload_status(status);
                 if retryable && attempt <= MAX_RETRIES {
                     continue;
                 }
@@ -386,6 +381,12 @@ impl UploadApi for GooglePhotosClient {
     }
 }
 
+fn is_retryable_upload_status(status: reqwest::StatusCode) -> bool {
+    status.is_server_error()
+        || status == reqwest::StatusCode::TOO_MANY_REQUESTS
+        || status == reqwest::StatusCode::REQUEST_TIMEOUT
+}
+
 async fn ensure_success(response: reqwest::Response) -> Result<reqwest::Response> {
     if !response.status().is_success() {
         let status = response.status();
@@ -398,3 +399,20 @@ async fn ensure_success(response: reqwest::Response) -> Result<reqwest::Response
 async fn read_success(response: reqwest::Response) -> Result<Vec<u8>> {
     Ok(ensure_success(response).await?.bytes().await?.to_vec())
 }
+
+#[cfg(test)]
+mod upload_retry_tests {
+    use super::*;
+
+    #[test]
+    fn retries_only_transient_upload_statuses() {
+        assert!(is_retryable_upload_status(reqwest::StatusCode::INTERNAL_SERVER_ERROR));
+        assert!(is_retryable_upload_status(reqwest::StatusCode::BAD_GATEWAY));
+        assert!(is_retryable_upload_status(reqwest::StatusCode::TOO_MANY_REQUESTS));
+        assert!(is_retryable_upload_status(reqwest::StatusCode::REQUEST_TIMEOUT));
+        assert!(!is_retryable_upload_status(reqwest::StatusCode::UNAUTHORIZED));
+        assert!(!is_retryable_upload_status(reqwest::StatusCode::BAD_REQUEST));
+        assert!(!is_retryable_upload_status(reqwest::StatusCode::NOT_FOUND));
+    }
+}
+
