@@ -78,6 +78,11 @@ enum Command {
         #[arg(long)]
         always_deduplicate: bool,
     },
+    /// Remove an exact file path from future batches in the saved upload queue.
+    QueueRemove {
+        /// Exact path as shown by the saved queue.
+        path: PathBuf,
+    },
     /// Resume the last interrupted or incomplete upload batch.
     Resume,
     /// Create an album, optionally attaching media keys.
@@ -426,6 +431,17 @@ async fn main() -> Result<()> {
                 )
                 .await
                 .with_context(|| format!("queued batch {}/{} failed", index + 1, batches.len()))?;
+            }
+        }
+        Some(Command::QueueRemove { path }) => {
+            let resume_path = resume::default_path()?;
+            if resume::remove_queued_path(&resume_path, &path)? {
+                println!("Removed {} from pending queued batches.", path.display());
+            } else {
+                anyhow::bail!(
+                    "{} was not found in any pending future batch; active batch files are not changed",
+                    path.display()
+                );
             }
         }
         Some(Command::Resume) => {
