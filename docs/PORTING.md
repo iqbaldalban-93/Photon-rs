@@ -33,7 +33,7 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 
 ## Upload engine
 
-- [ ] Queue batches sequentially
+- [x] Sequential CLI batch queue (`upload-queue` processes paths in order; a failed batch stops the queue)
 - [x] Bounded concurrent workers (1–32)
 - [x] Adaptive concurrency: reduce by one on transient retry; restore one worker after five clean file completions
 - [x] Streamed per-file upload byte progress with throttled updates
