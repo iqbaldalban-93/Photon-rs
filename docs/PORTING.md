@@ -11,7 +11,7 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 - [ ] Portable data directory and full Go data-directory migration
 - [x] SQLite upload-history v2 schema, account-scoped lookup/record/count/clear, and legacy single-account Go table import (source table preserved)
 - [x] SHA-1 file fingerprinting (canonical path, size, mtime, content hash)
-- [ ] Persistent fingerprint cache and hash reuse
+- [x] Persistent fingerprint cache and hash reuse
 - [x] Filename capture-date parsing (camera timestamps, date-only names, Unix milliseconds)
 - [x] EXIF capture-date extraction from JPEG/TIFF, including timezone offsets
 - [x] Config-driven upload timestamp precedence: EXIF, filename, then filesystem mtime
@@ -25,7 +25,7 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 - [ ] Token-binding cryptography and full auth error coverage
 - [x] Minimal Protocol Buffers wire codec for Google Photos API request/response payloads
 - [ ] Resumable upload-token / media transfer / commit pipeline
-- [ ] Duplicate detection by remote hash
+- [x] Duplicate detection by remote hash
 - [x] Album listing request, authenticated client method, and `list-albums` CLI command
 - [x] Parse album metadata from Google Photos library-state responses
 - [x] Album creation, add/remove/rename/delete requests, and response parsing
@@ -36,9 +36,9 @@ This plan tracks the behavioral surface documented by the Go Photon application.
 - [ ] Queue batches sequentially
 - [x] Bounded concurrent workers (1–32)
 - [ ] Adaptive concurrency on retry/success
-- [ ] Progress, speed, ETA, per-file state, and event stream
-- [ ] Pause, resume, cancel, skip, and queued-file removal
-- [ ] Retry failed items and persist resumable batches
+- [x] Streamed per-file upload byte progress with throttled updates\n- [ ] Aggregate speed, ETA, and event stream
+- [x] Cooperative cancellation of active upload requests\n- [ ] Pause, resume, skip, and queued-file removal
+- [x] Retry transient upload requests and automatically retry failed files once\n- [ ] Persist resumable batches
 - [ ] Optional move-to-trash only after verified successful upload
 
 ## Other workflows
