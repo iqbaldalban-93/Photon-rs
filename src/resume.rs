@@ -10,17 +10,28 @@ use tokio::task::JoinHandle;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+pub struct ResumeQueueBatch {
+    pub paths: Vec<PathBuf>,
+    pub album: String,
+    pub total: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct ResumeBatch {
     pub paths: Vec<PathBuf>,
     pub album: String,
     pub total: usize,
     pub saved_at: i64,
+    #[serde(default)]
+    pub queued_batches: Vec<ResumeQueueBatch>,
 }
 
 struct TrackerState {
     path: PathBuf,
     all_paths: Vec<PathBuf>,
     album: String,
+    queued_batches: Vec<ResumeQueueBatch>,
     completed: HashSet<PathBuf>,
     dirty: bool,
 }
@@ -33,10 +44,20 @@ pub struct ResumeTracker {
 
 impl ResumeTracker {
     pub fn start(path: PathBuf, paths: Vec<PathBuf>, album: String) -> Result<Self> {
+        Self::start_with_queue(path, paths, album, Vec::new())
+    }
+
+    pub fn start_with_queue(
+        path: PathBuf,
+        paths: Vec<PathBuf>,
+        album: String,
+        queued_batches: Vec<ResumeQueueBatch>,
+    ) -> Result<Self> {
         let state = Arc::new(Mutex::new(TrackerState {
             path,
             all_paths: paths,
             album,
+            queued_batches,
             completed: HashSet::new(),
             dirty: true,
         }));
@@ -79,13 +100,16 @@ impl ResumeTracker {
         }
         persist_state(&self.state)?;
         if !keep_remaining {
-            let path = self
-                .state
-                .lock()
-                .map_err(|_| anyhow::anyhow!("resume tracker lock poisoned"))?
-                .path
-                .clone();
-            clear(&path)?;
+            let (path, has_queued_batches) = {
+                let state = self
+                    .state
+                    .lock()
+                    .map_err(|_| anyhow::anyhow!("resume tracker lock poisoned"))?;
+                (state.path.clone(), !state.queued_batches.is_empty())
+            };
+            if !has_queued_batches {
+                clear(&path)?;
+            }
         }
         Ok(())
     }
@@ -117,11 +141,12 @@ fn persist_state(state: &Arc<Mutex<TrackerState>>) -> Result<()> {
                 paths: remaining,
                 album: state.album.clone(),
                 saved_at,
+                queued_batches: state.queued_batches.clone(),
             },
         )
     };
 
-    let result = if batch.paths.is_empty() {
+    let result = if batch.paths.is_empty() && batch.queued_batches.is_empty() {
         clear(&path)
     } else {
         save(&path, &batch)
@@ -179,7 +204,7 @@ pub fn peek(path: &Path) -> Result<Option<ResumeBatch>> {
         .with_context(|| format!("read resumable upload batch {}", path.display()))?;
     let batch: ResumeBatch =
         serde_json::from_slice(&contents).context("parse resumable upload batch")?;
-    if batch.paths.is_empty() {
+    if batch.paths.is_empty() && batch.queued_batches.is_empty() {
         return Ok(None);
     }
     Ok(Some(batch))
@@ -210,6 +235,7 @@ mod tests {
             album: "Holiday".into(),
             total: 2,
             saved_at: 1_700_000_000,
+            queued_batches: Vec::new(),
         };
         save(&path, &batch).unwrap();
         assert_eq!(peek(&path).unwrap(), Some(batch));
@@ -260,6 +286,7 @@ mod tests {
                 album: String::new(),
                 total: 1,
                 saved_at: 1,
+                queued_batches: Vec::new(),
             },
         )
         .unwrap();
