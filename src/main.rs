@@ -36,8 +36,10 @@ fn update_watched_folder(
         .watched_folders
         .iter_mut()
         .find(|folder| {
-            std::fs::canonicalize(&folder.path)
-                .map_or_else(|_| Path::new(&folder.path) == target, |existing| existing == target)
+            std::fs::canonicalize(&folder.path).map_or_else(
+                |_| Path::new(&folder.path) == target,
+                |existing| existing == target,
+            )
         })
         .with_context(|| format!("watched folder was not found: {}", target.display()))?;
     update(folder);
