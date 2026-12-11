@@ -698,7 +698,7 @@ mod cli_tests {
             Cli::try_parse_from(["photon", "upload-skip", "./photos/one.jpg"])
                 .unwrap()
                 .command,
-            Some(Command::UploadSkip { path }) if path == PathBuf::from("./photos/one.jpg")
+            Some(Command::UploadSkip { path }) if path == std::path::Path::new("./photos/one.jpg")
         ));
     }
 
