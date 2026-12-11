@@ -355,7 +355,7 @@ async fn execute_upload_with_queue(
         .finish(!failures.is_empty() || cancellation.is_cancelled())
         .await?;
     println!(
-        "Complete: {uploaded} uploaded, {duplicates} already in library, {skipped} not started."
+        "Complete: {uploaded} uploaded, {duplicates} already in library, {user_skipped} skipped by user, {not_started} not started."
     );
     if !failures.is_empty() {
         let details = failures
