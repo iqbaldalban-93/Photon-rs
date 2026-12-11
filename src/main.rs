@@ -279,7 +279,7 @@ async fn execute_upload(
     }
 
     signal_task.abort();
-    tracker.finish(!failures.is_empty() || cancellation.is_cancelled())?;
+    tracker.finish(!failures.is_empty() || cancellation.is_cancelled()).await?;
     println!(
         "Complete: {uploaded} uploaded, {duplicates} already in library, {skipped} not started."
     );
