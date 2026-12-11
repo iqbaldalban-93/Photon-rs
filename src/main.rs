@@ -626,12 +626,7 @@ mod cli_tests {
 
     #[test]
     fn parses_queue_remove_command() {
-        let cli = Cli::try_parse_from([
-            "photon",
-            "queue-remove",
-            "./photos/remove.jpg",
-        ])
-        .unwrap();
+        let cli = Cli::try_parse_from(["photon", "queue-remove", "./photos/remove.jpg"]).unwrap();
         assert!(matches!(
             cli.command,
             Some(Command::QueueRemove { path }) if path == PathBuf::from("./photos/remove.jpg")
