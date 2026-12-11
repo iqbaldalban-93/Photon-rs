@@ -8,7 +8,7 @@ use futures_util::StreamExt;
 use reqwest::header::{ACCEPT_ENCODING, ACCEPT_LANGUAGE, AUTHORIZATION, CONTENT_TYPE, USER_AGENT};
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio_util::io::ReaderStream;
 
 const UPLOAD_TOKEN_ENDPOINT: &str =
@@ -284,17 +284,21 @@ impl UploadApi for GooglePhotosClient {
                 .with_context(|| format!("open upload file: {}", path.display()))?;
             let progress_callback = progress.clone();
             let mut bytes_uploaded = 0_u64;
+            let mut last_progress = Instant::now();
             let stream = ReaderStream::new(file).map(move |chunk| {
                 if let Ok(bytes) = &chunk {
                     bytes_uploaded = bytes_uploaded.saturating_add(bytes.len() as u64);
-                    if let Some(callback) = &progress_callback {
-                        callback(UploadProgress {
-                            phase: "uploading".into(),
-                            message: "Uploading media bytes".into(),
-                            bytes_uploaded: bytes_uploaded.min(file_size),
-                            bytes_total: file_size,
-                            attempt,
-                        });
+                    if last_progress.elapsed() >= Duration::from_millis(100) {
+                        last_progress = Instant::now();
+                        if let Some(callback) = &progress_callback {
+                            callback(UploadProgress {
+                                phase: "uploading".into(),
+                                message: "Uploading media bytes".into(),
+                                bytes_uploaded: bytes_uploaded.min(file_size),
+                                bytes_total: file_size,
+                                attempt,
+                            });
+                        }
                     }
                 }
                 chunk
