@@ -62,6 +62,16 @@ enum Command {
     ExifDate { path: PathBuf },
     /// Resolve the upload timestamp using configured EXIF/filename preferences.
     ResolveDate { path: PathBuf },
+    /// List configured watched folders.
+    WatchList,
+    /// Add a folder to the watched-folder configuration.
+    WatchAdd {
+        path: PathBuf,
+        #[arg(long, default_value = "")]
+        album: String,
+    },
+    /// Remove a folder from the watched-folder configuration.
+    WatchRemove { path: PathBuf },
     /// Monitor configured folders and upload new media as it becomes stable.
     Watch,
     /// Upload a media file or directory to the selected Google Photos account.
@@ -600,6 +610,58 @@ async fn main() -> Result<()> {
             let timestamp = metadata::resolve_upload_timestamp(&path, modified_unix, &config);
             println!("{timestamp}");
         }
+        Some(Command::WatchList) => {
+            let settings = config::load(&config::config_path()?)?;
+            if settings.watched_folders.is_empty() {
+                println!("No watched folders configured.");
+            }
+            for folder in settings.watched_folders {
+                println!(
+                    "{}\\t{}\\t{}",
+                    if folder.enabled { "enabled" } else { "disabled" },
+                    folder.path,
+                    folder.album
+                );
+            }
+        }
+        Some(Command::WatchAdd { path, album }) => {
+            let config_file = config::config_path()?;
+            let mut settings = config::load(&config_file)?;
+            let path = std::fs::canonicalize(&path)
+                .with_context(|| format!("watched folder is not accessible: {}", path.display()))?;
+            if !path.is_dir() {
+                anyhow::bail!("watched path is not a directory: {}", path.display());
+            }
+            if settings.watched_folders.iter().any(|folder| {
+                std::fs::canonicalize(&folder.path).is_ok_and(|existing| existing == path)
+            }) {
+                anyhow::bail!("folder is already configured for watching");
+            }
+            settings.watched_folders.push(config::WatchedFolder {
+                path: path.to_string_lossy().into_owned(),
+                album: album.trim().to_owned(),
+                enabled: true,
+            });
+            config::save(&config_file, &settings)?;
+            println!("Added watched folder: {}", path.display());
+        }
+        Some(Command::WatchRemove { path }) => {
+            let config_file = config::config_path()?;
+            let mut settings = config::load(&config_file)?;
+            let target = std::fs::canonicalize(&path).unwrap_or(path);
+            let before = settings.watched_folders.len();
+            settings.watched_folders.retain(|folder| {
+                std::fs::canonicalize(&folder.path).map_or_else(
+                    |_| PathBuf::from(&folder.path) != target,
+                    |existing| existing != target,
+                )
+            });
+            if settings.watched_folders.len() == before {
+                anyhow::bail!("watched folder was not found: {}", target.display());
+            }
+            config::save(&config_file, &settings)?;
+            println!("Removed watched folder: {}", target.display());
+        }
         Some(Command::Watch) => {
             let settings = config::load(&config::config_path()?)?;
             watch::run(settings).await?;
@@ -863,6 +925,27 @@ mod cli_tests {
                 .unwrap()
                 .command,
             Some(Command::SelectAccount { email }) if email == "user@example.com"
+        ));
+    }
+
+    #[test]
+    fn parses_watched_folder_management_commands() {
+        assert!(matches!(
+            Cli::try_parse_from(["photon", "watch-list"]).unwrap().command,
+            Some(Command::WatchList)
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(["photon", "watch-add", "./photos", "--album", "Trips"])
+                .unwrap()
+                .command,
+            Some(Command::WatchAdd { path, album })
+                if path == PathBuf::from("./photos") && album == "Trips"
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(["photon", "watch-remove", "./photos"])
+                .unwrap()
+                .command,
+            Some(Command::WatchRemove { path }) if path == PathBuf::from("./photos")
         ));
     }
 
