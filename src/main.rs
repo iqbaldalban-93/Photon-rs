@@ -21,6 +21,7 @@ pub mod pause;
 pub mod photos_protocol;
 pub mod protox;
 pub mod resume;
+pub mod skip;
 pub mod upload;
 
 #[derive(Debug, Parser)]
@@ -88,6 +89,8 @@ enum Command {
     UploadPause,
     /// Allow paused upload workers to continue.
     UploadUnpause,
+    /// Skip a file if its upload has not started yet.
+    UploadSkip { path: PathBuf },
     /// Resume the last interrupted or incomplete upload batch.
     Resume,
     /// Create an album, optionally attaching media keys.
@@ -128,6 +131,7 @@ struct UploadTaskContext {
     always_deduplicate: bool,
     cancellation: CancellationToken,
     pause: Arc<pause::PauseController>,
+    skip: Arc<skip::SkipController>,
     progress: Option<upload::ProgressCallback>,
     concurrency: Arc<concurrency::AdaptiveConcurrency>,
     resume: Arc<resume::ResumeTracker>,
@@ -140,7 +144,7 @@ fn report_limit_change(change: Option<(usize, usize)>) {
 }
 
 fn spawn_upload_task(
-    tasks: &mut tokio::task::JoinSet<(PathBuf, Result<upload::UploadOutcome>)>,
+    tasks: &mut tokio::task::JoinSet<(PathBuf, Result<Option<upload::UploadOutcome>>)>,
     context: UploadTaskContext,
     file: PathBuf,
 ) {
@@ -159,6 +163,11 @@ fn spawn_upload_task(
                     "upload cancelled while waiting for a concurrency slot"
                 )),
             );
+        }
+
+        if context.skip.take_requested(&file).unwrap_or(false) {
+            context.concurrency.release();
+            return (file, Ok(None));
         }
 
         let last_retry_attempt = Arc::new(AtomicU32::new(1));
@@ -186,9 +195,10 @@ fn spawn_upload_task(
                 &context.cancellation,
                 Some(progress),
             )
-            .await;
+            .await
+            .map(Some);
 
-        if result.is_ok() {
+        if matches!(result, Ok(Some(_))) {
             context.resume.mark_completed(&file);
             report_limit_change(context.concurrency.report_success());
         }
@@ -215,7 +225,7 @@ async fn run_upload_batch(
     let mut failures = Vec::new();
     while let Some(joined) = tasks.join_next().await {
         match joined {
-            Ok((file, Ok(outcome))) => {
+            Ok((file, Ok(Some(outcome)))) => {
                 if outcome.uploaded {
                     uploaded += 1;
                 } else if outcome.already_in_library {
@@ -223,6 +233,7 @@ async fn run_upload_batch(
                 }
                 println!("Completed {} ({})", file.display(), outcome.media_key);
             }
+            Ok((file, Ok(None))) => println!("Skipped by user: {}", file.display()),
             Ok((file, Err(error))) => failures.push((file, format!("{error:#}"))),
             Err(error) => failures.push((PathBuf::new(), format!("upload worker failed: {error}"))),
         }
@@ -292,6 +303,7 @@ async fn execute_upload_with_queue(
         pause: Arc::new(pause::PauseController::new(
             pause::PauseController::default_path()?,
         )),
+        skip: Arc::new(skip::SkipController::new(skip::SkipController::default_path()?)),
         progress: Some(progress),
         concurrency,
         resume: tracker.clone(),
@@ -469,6 +481,11 @@ async fn main() -> Result<()> {
             let controller = pause::PauseController::new(pause::PauseController::default_path()?);
             controller.unpause()?;
             println!("Upload queue unpaused.");
+        }
+        Some(Command::UploadSkip { path }) => {
+            let controller = skip::SkipController::new(skip::SkipController::default_path()?);
+            controller.request(&path)?;
+            println!("Skip requested for {} (only if upload has not started).", path.display());
         }
         Some(Command::Resume) => {
             pause::PauseController::new(pause::PauseController::default_path()?).unpause()?;
